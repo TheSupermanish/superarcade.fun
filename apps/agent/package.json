@@ -1,0 +1,20 @@
+{
+  "name": "@moltiply/agent",
+  "version": "0.0.1",
+  "private": true,
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.76.0",
+    "@google/generative-ai": "^0.24.1",
+    "@moltiply/shared": "workspace:*",
+    "ethers": "^6.13.0",
+    "socket.io-client": "^4.8.3"
+  },
+  "devDependencies": {
+    "tsx": "^4.19.0",
+    "typescript": "^5.7.0"
+  }
+}
