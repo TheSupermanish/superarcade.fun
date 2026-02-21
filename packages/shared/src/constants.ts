@@ -14,3 +14,21 @@ export const MONAD_TESTNET = {
   explorer: 'https://testnet.monadvision.com/',
   symbol: 'MON',
 } as const;
+
+export const STELLAR_TESTNET = {
+  rpcUrl: 'https://soroban-testnet.stellar.org',
+  networkPassphrase: 'Test SDF Network ; September 2015',
+  explorerUrl: 'https://stellar.expert/explorer/testnet',
+  gameHubContractId: 'CB4VZAT2U3UC6XFK3N23SKRF2NDCMP3QHJYMCHHFMZO7MRQO6DQ2EMYG',
+} as const;
+
+export const BATTLESHIP_CONFIG = {
+  boardSize: 5,
+  totalCells: 25,
+  ships: [
+    { id: 'carrier', size: 3, name: 'Carrier' },
+    { id: 'destroyer', size: 2, name: 'Destroyer' },
+    { id: 'scout', size: 1, name: 'Scout' },
+  ],
+  totalShipCells: 6, // 3 + 2 + 1
+} as const;

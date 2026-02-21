@@ -1,8 +1,10 @@
 import { TicTacToeEngine } from './TicTacToeEngine';
+import { BattleshipEngine } from './BattleshipEngine';
 import type { BaseEngine } from './BaseEngine';
 
 const engines: Record<string, BaseEngine> = {
   'tic-tac-toe': new TicTacToeEngine(),
+  'battleship': new BattleshipEngine(),
 };
 
 export function getEngine(gameType: string): BaseEngine {

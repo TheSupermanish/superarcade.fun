@@ -23,4 +23,7 @@ export const SERVER_EVENTS = {
   GAME_TIMEOUT: 'game:timeout',
   LOBBY_ROOMS: 'lobby:rooms',
   LOBBY_STATS: 'lobby:stats',
+  // Battleship-specific events
+  BATTLESHIP_SETUP_COMPLETE: 'battleship:setup_complete',
+  BATTLESHIP_SHOT_RESULT: 'battleship:shot_result',
 } as const;

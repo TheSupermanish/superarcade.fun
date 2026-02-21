@@ -4,3 +4,15 @@ node_modules/
 dist/
 .turbo/
 *.log
+.next/
+
+# Rust / Soroban
+target/
+Cargo.lock
+
+# ZK build artifacts (large binary files)
+packages/zk/build/
+packages/zk/node_modules/
+
+# OS
+.DS_Store

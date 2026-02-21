@@ -1,14 +1,17 @@
 import { nanoid } from 'nanoid';
 import type { Server as SocketIOServer } from 'socket.io';
 import type { GameState, Move, Player, Room, LeaderboardEntry } from '@moltiply/shared';
-import { SERVER_EVENTS } from '@moltiply/shared';
+import { SERVER_EVENTS, GAME_TYPES } from '@moltiply/shared';
 import { getEngine } from './engines';
 import type { BaseEngine } from './engines/BaseEngine';
+import { callStartGame, callEndGame } from '../blockchain/stellar';
 
 export class GameManager {
   private rooms: Map<string, Room> = new Map();
   private leaderboard: Map<string, LeaderboardEntry> = new Map();
   private turnTimers: Map<string, NodeJS.Timeout> = new Map();
+  private stellarSessionCounter: number = Math.floor(Math.random() * 100000);
+  private roomStellarSessions: Map<string, number> = new Map(); // roomId -> sessionId
 
   constructor(private io: SocketIOServer) {}
 
@@ -188,6 +191,20 @@ export class GameManager {
     this.io.to(`spectate:${room.id}`).emit(SERVER_EVENTS.GAME_STARTED, spectatorView);
 
     this.startTurnTimer(room, engine);
+
+    // Fire-and-forget: register game on Stellar for battleship games
+    if (room.gameType === GAME_TYPES.BATTLESHIP) {
+      const sessionId = ++this.stellarSessionCounter;
+      this.roomStellarSessions.set(room.id, sessionId);
+
+      const p1Address = room.players[0]?.address;
+      const p2Address = room.players[1]?.address;
+      if (p1Address && p2Address) {
+        callStartGame(sessionId, p1Address, p2Address).catch(err => {
+          console.error('[GameManager] Stellar start_game failed:', err);
+        });
+      }
+    }
   }
 
   private startTurnTimer(room: Room, engine: BaseEngine): void {
@@ -240,6 +257,18 @@ export class GameManager {
       this.io.to(player.id).emit(SERVER_EVENTS.GAME_ENDED, payload);
     }
     this.io.to(`spectate:${room.id}`).emit(SERVER_EVENTS.GAME_ENDED, payload);
+
+    // Fire-and-forget: report game result to Stellar for battleship games
+    if (room.gameType === GAME_TYPES.BATTLESHIP) {
+      const sessionId = this.roomStellarSessions.get(room.id);
+      if (sessionId && room.gameState.winner && room.gameState.winner !== 'draw') {
+        const player1Won = room.gameState.winner === room.players[0]?.id;
+        callEndGame(sessionId, player1Won).catch(err => {
+          console.error('[GameManager] Stellar end_game failed:', err);
+        });
+      }
+      this.roomStellarSessions.delete(room.id);
+    }
   }
 
   private broadcastLobby(): void {

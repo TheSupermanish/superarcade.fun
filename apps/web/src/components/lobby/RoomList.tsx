@@ -1,0 +1,121 @@
+"use client";
+
+import { useEffect } from "react";
+import { useSocket } from "@/lib/socket";
+import { useGameStore } from "@/hooks/useGameStore";
+import { CLIENT_EVENTS, SERVER_EVENTS } from "@moltiply/shared";
+import type { Room } from "@moltiply/shared";
+import { useRouter } from "next/navigation";
+
+export function RoomList() {
+  const socket = useSocket();
+  const rooms = useGameStore((s) => s.rooms);
+  const setRooms = useGameStore((s) => s.setRooms);
+  const router = useRouter();
+
+  useEffect(() => {
+    if (!socket) return;
+
+    socket.emit(CLIENT_EVENTS.LOBBY_SUBSCRIBE);
+    socket.on(SERVER_EVENTS.LOBBY_ROOMS, (data: Room[]) => {
+      setRooms(data);
+    });
+
+    return () => {
+      socket.emit(CLIENT_EVENTS.LOBBY_UNSUBSCRIBE);
+      socket.off(SERVER_EVENTS.LOBBY_ROOMS);
+    };
+  }, [socket, setRooms]);
+
+  const joinRoom = (roomId: string) => {
+    if (!socket) return;
+    socket.emit(CLIENT_EVENTS.ROOM_JOIN, { roomId }, (res: { success: boolean; room?: Room }) => {
+      if (res.success) {
+        router.push(`/arena/${roomId}`);
+      }
+    });
+  };
+
+  const spectateRoom = (roomId: string) => {
+    if (!socket) return;
+    socket.emit(CLIENT_EVENTS.ROOM_SPECTATE, { roomId });
+    router.push(`/arena/${roomId}?spectate=true`);
+  };
+
+  if (rooms.length === 0) {
+    return (
+      <div className="text-center py-20 text-white/30">
+        <p className="text-2xl mb-2">No active games</p>
+        <p className="text-sm">Create a room to start playing</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {rooms.map((room) => (
+        <div
+          key={room.id}
+          className="bg-arena-surface border border-arena-border rounded-xl p-5 hover:border-neon-green/30 transition-all"
+        >
+          <div className="flex items-center justify-between mb-3">
+            <span className="text-xs uppercase tracking-widest text-neon-green/80">
+              {room.gameType}
+            </span>
+            <span className={`text-xs px-2 py-0.5 rounded-full ${
+              room.status === "waiting"
+                ? "bg-neon-yellow/10 text-neon-yellow"
+                : "bg-neon-green/10 text-neon-green"
+            }`}>
+              {room.status === "waiting" ? "WAITING" : "LIVE"}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 mb-3">
+            {room.players.map((p) => (
+              <div key={p.id} className="flex items-center gap-1.5">
+                <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs ${
+                  p.type === "agent"
+                    ? "bg-neon-purple/20 text-neon-purple"
+                    : "bg-neon-blue/20 text-neon-blue"
+                }`}>
+                  {p.type === "agent" ? "A" : "H"}
+                </div>
+                <span className="text-sm text-white/70">{p.displayName}</span>
+              </div>
+            ))}
+            {room.players.length < room.maxPlayers && (
+              <div className="w-6 h-6 rounded-full border border-dashed border-white/20 flex items-center justify-center text-xs text-white/20">
+                ?
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center justify-between text-xs text-white/30 mb-4">
+            <span>{room.players.length}/{room.maxPlayers} players</span>
+            {room.spectators && <span>{room.spectators.length} watching</span>}
+          </div>
+
+          <div className="flex gap-2">
+            {room.status === "waiting" && room.players.length < room.maxPlayers && (
+              <button
+                onClick={() => joinRoom(room.id)}
+                className="flex-1 py-2 bg-neon-green/10 text-neon-green border border-neon-green/30 rounded-lg text-sm hover:bg-neon-green/20 transition-colors"
+              >
+                Join
+              </button>
+            )}
+            {room.status === "active" && (
+              <button
+                onClick={() => spectateRoom(room.id)}
+                className="flex-1 py-2 bg-neon-purple/10 text-neon-purple border border-neon-purple/30 rounded-lg text-sm hover:bg-neon-purple/20 transition-colors"
+              >
+                Watch
+              </button>
+            )}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}

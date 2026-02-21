@@ -43,6 +43,49 @@ export interface TicTacToeMove {
   position: number;
 }
 
+// Battleship specific
+export type CellState = 'empty' | 'ship' | 'hit' | 'miss';
+
+export interface Ship {
+  id: string;
+  size: number;
+  positions: number[]; // cell indices on the 5x5 grid
+}
+
+export interface PlayerBoard {
+  cells: CellState[]; // 25 cells (5x5)
+  ships: Ship[];
+  commitmentHash?: string; // ZK board commitment
+}
+
+export interface OpponentBoardView {
+  cells: ('unknown' | 'hit' | 'miss')[]; // only revealed cells
+  shipsRemaining: number;
+}
+
+export type BattleshipPhase = 'setup' | 'playing' | 'finished';
+
+export interface BattleshipState {
+  phase: BattleshipPhase;
+  boardSize: number;
+  boards: Record<string, PlayerBoard>; // playerId -> their board
+  setupComplete: Record<string, boolean>; // who has placed ships
+  shotsRemaining: number; // total opponent ship cells left to hit (for current turn's target)
+  lastShot?: { playerId: string; position: number; result: 'hit' | 'miss' };
+}
+
+export interface BattleshipSetupMove {
+  type: 'setup';
+  ships: { id: string; size: number; positions: number[] }[];
+  commitmentHash?: string; // ZK proof commitment
+  proof?: string; // ZK proof data (JSON stringified)
+}
+
+export interface BattleshipShotMove {
+  type: 'shot';
+  position: number; // target cell index on opponent's board
+}
+
 // Room
 export interface Room {
   id: string;
