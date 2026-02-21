@@ -20,6 +20,7 @@ export const STELLAR_TESTNET = {
   networkPassphrase: 'Test SDF Network ; September 2015',
   explorerUrl: 'https://stellar.expert/explorer/testnet',
   gameHubContractId: 'CB4VZAT2U3UC6XFK3N23SKRF2NDCMP3QHJYMCHHFMZO7MRQO6DQ2EMYG',
+  battleshipContractId: 'CC56V3KCFI2P2D5RHRFMAWASWBKUJNBWSFRVX6LNFSTM77HFIR3ZRNUU',
 } as const;
 
 export const BATTLESHIP_CONFIG = {
