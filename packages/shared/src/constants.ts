@@ -32,16 +32,13 @@ export const WAGER_CONFIG = {
   INITIAL_BALANCE: 1000,
   AGENT_INITIAL_BALANCE: 10000,
   PLATFORM_FEE_RATE: 0.05,
-  MIN_WAGER: 0,
+  MIN_WAGER: 5,
   MAX_WAGER: 100,
-  PRESETS: [1, 5, 10, 25, 50, 100, 0],
+  PRESETS: [5, 10, 25, 50, 100],
 } as const;
 
 export const POKER_CONFIG = {
-  startingChips: 1000,
-  smallBlind: 10,
-  bigBlind: 20,
-  minRaise: 20,
+  seedTimeLimit: 30,
   commitTimeLimit: 45,
   betTimeLimit: 30,
   revealTimeLimit: 15,

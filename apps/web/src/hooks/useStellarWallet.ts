@@ -15,6 +15,7 @@ import {
   getDevWalletAddress,
   getSelectedSlot,
   selectWallet as selectDevSlot,
+  clearDevWallet,
   type DevWallet,
 } from "@/lib/guestWallet";
 
@@ -37,6 +38,7 @@ interface StellarWalletStore {
   wallets: WalletOption[];
   allowance: number;
   approving: boolean;
+  _initialized: boolean;
 
   openModal: () => Promise<void>;
   closeModal: () => void;
@@ -61,6 +63,7 @@ export const useStellarWallet = create<StellarWalletStore>((set, get) => ({
   wallets: [],
   allowance: 0,
   approving: false,
+  _initialized: false,
 
   openModal: async () => {
     const devWallets = getDevWallets();
@@ -121,7 +124,9 @@ export const useStellarWallet = create<StellarWalletStore>((set, get) => ({
 
   disconnect: async () => {
     const { isGuest } = get();
-    if (!isGuest) {
+    if (isGuest) {
+      clearDevWallet();
+    } else {
       try {
         await disconnectWallet();
       } catch {
@@ -132,20 +137,25 @@ export const useStellarWallet = create<StellarWalletStore>((set, get) => ({
   },
 
   checkConnection: async () => {
-    // Auto-connect dev wallet immediately so UI never shows "no wallet"
+    // Only run once on app initialization to prevent wallet address oscillation
+    // when components mount/unmount (e.g., Sidebar→Navbar layout switches).
+    if (get()._initialized) return;
+
     const devWallets = getDevWallets();
+
+    // 1. Set dev wallet IMMEDIATELY (sync localStorage read) and mark _initialized
+    //    in one atomic set(). SocketProvider waits for _initialized before creating
+    //    the socket, so this ensures the FIRST socket uses the correct identity.
     const savedSlot = getSelectedSlot();
     const savedAddr = getDevWalletAddress();
-
     if (savedAddr && savedSlot !== null) {
-      set({ address: savedAddr, isGuest: true, devSlot: savedSlot, devWallets });
-    } else if (devWallets.length > 0) {
-      const first = devWallets[0];
-      selectDevSlot(first.slot);
-      set({ address: first.address, isGuest: true, devSlot: first.slot, devWallets });
+      set({ address: savedAddr, isGuest: true, devSlot: savedSlot, devWallets, _initialized: true });
+    } else {
+      set({ devWallets, _initialized: true });
     }
 
-    // Then check for external wallet (Freighter) with timeout
+    // 2. Then check Freighter (async, up to 2s) — upgrades to real wallet if available.
+    //    This may cause one socket reconnection, but only on initial page load.
     try {
       const address = await Promise.race([
         getWalletAddress(),
@@ -155,12 +165,15 @@ export const useStellarWallet = create<StellarWalletStore>((set, get) => ({
         set({ address, isGuest: false, devSlot: null });
       }
     } catch {
-      // Freighter not available — keep dev wallet
+      // Freighter not available — keep dev wallet (already set above)
     }
   },
 
   initListener: () => {
     return onWalletStateChange((address) => {
+      // Don't let Freighter state-change events override an explicitly-selected dev wallet.
+      // Users switch away from dev wallets via the wallet modal, not via Freighter events.
+      if (get().isGuest) return;
       set({ address: address || null });
     });
   },

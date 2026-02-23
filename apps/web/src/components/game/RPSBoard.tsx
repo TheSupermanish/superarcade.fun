@@ -428,9 +428,7 @@ function GameFinished({ state, playerId, players, spectator }: {
         ) : iWon ? (
           <h2 className="text-3xl font-bold text-neon-green tracking-widest animate-pulse">YOU WIN!</h2>
         ) : (
-          <h2 className="text-3xl font-bold text-red-400 tracking-widest">
-            {winnerName ? `${winnerName} WINS!` : "YOU LOSE"}
-          </h2>
+          <h2 className="text-3xl font-bold text-red-400 tracking-widest">YOU LOST</h2>
         )}
       </div>
 

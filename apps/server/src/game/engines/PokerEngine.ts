@@ -9,6 +9,8 @@ import type {
   PokerCommitMove,
   PokerBetMove,
   PokerRevealMove,
+  PokerSeedCommitMove,
+  PokerSeedRevealMove,
   PokerBetAction,
 } from '@moltiply/shared';
 import { GAME_TYPES, POKER_CONFIG } from '@moltiply/shared';
@@ -54,16 +56,6 @@ function cardSuit(card: number): number {
 function cardName(card: number): string {
   const suits = ['c', 'd', 'h', 's'];
   return `${RANKS[cardRank(card)]}${suits[cardSuit(card)]}`;
-}
-
-/** Fisher-Yates shuffle */
-function shuffleDeck(): number[] {
-  const deck = Array.from({ length: 52 }, (_, i) => i);
-  for (let i = deck.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [deck[i], deck[j]] = [deck[j], deck[i]];
-  }
-  return deck;
 }
 
 // ─── Hand Evaluation ────────────────────────────────────────
@@ -200,66 +192,67 @@ export class PokerEngine extends BaseEngine {
   readonly gameType = GAME_TYPES.POKER;
   readonly minPlayers = 2;
   readonly maxPlayers = 2;
-  readonly turnTimeLimit = POKER_CONFIG.commitTimeLimit;
+  readonly turnTimeLimit = POKER_CONFIG.seedTimeLimit;
 
-  createInitialState(players: Player[], roomId: string): GameState<PokerState> {
-    const deck = shuffleDeck();
-
-    // Deal 2 cards to each player
-    const p1Cards: [number, number] = [deck.pop()!, deck.pop()!];
-    const p2Cards: [number, number] = [deck.pop()!, deck.pop()!];
-
+  createInitialState(players: Player[], roomId: string, wagerAmount?: number): GameState<PokerState> {
     // Player 0 is dealer (small blind), Player 1 is big blind
     const dealerPlayer = players[0];
 
+    // Wager = starting chips; blinds scale proportionally
+    const startingChips = wagerAmount && wagerAmount > 0 ? wagerAmount : 1000;
+    const smallBlind = Math.max(1, Math.floor(startingChips / 10));
+    const bigBlind = smallBlind * 2;
+
+    // Start in seeding phase — no deck, no cards, no blinds yet.
+    // Deck will be created deterministically from player seeds.
     const playerStates: Record<string, PokerPlayerState> = {};
     playerStates[players[0].id] = {
-      holeCards: p1Cards,
+      holeCards: [-1, -1] as [number, number],
       committed: false,
       commitmentHash: '',
       revealed: false,
       folded: false,
-      currentBet: POKER_CONFIG.smallBlind,
-      totalBet: POKER_CONFIG.smallBlind,
-      chips: POKER_CONFIG.startingChips - POKER_CONFIG.smallBlind,
+      currentBet: 0,
+      totalBet: 0,
+      chips: startingChips,
       isDealer: true,
       hasActed: false,
     };
     playerStates[players[1].id] = {
-      holeCards: p2Cards,
+      holeCards: [-1, -1] as [number, number],
       committed: false,
       commitmentHash: '',
       revealed: false,
       folded: false,
-      currentBet: POKER_CONFIG.bigBlind,
-      totalBet: POKER_CONFIG.bigBlind,
-      chips: POKER_CONFIG.startingChips - POKER_CONFIG.bigBlind,
+      currentBet: 0,
+      totalBet: 0,
+      chips: startingChips,
       isDealer: false,
       hasActed: false,
     };
-
-    const pot = POKER_CONFIG.smallBlind + POKER_CONFIG.bigBlind;
 
     return {
       gameId: nanoid(),
       gameType: this.gameType,
       roomId,
       players,
-      currentTurn: '', // simultaneous commit phase
+      currentTurn: '', // simultaneous seeding phase
       state: {
-        phase: 'deal',
+        phase: 'seeding',
         players: playerStates,
         communityCards: [],
-        pot,
-        currentBet: POKER_CONFIG.bigBlind,
-        blinds: { small: POKER_CONFIG.smallBlind, big: POKER_CONFIG.bigBlind },
+        pot: 0,
+        currentBet: 0,
+        blinds: { small: smallBlind, big: bigBlind },
         dealerPlayerId: dealerPlayer.id,
-        deck,
+        deck: [],
+        seedCommitments: {},
+        seedsRevealed: {},
       },
       status: 'active',
       winner: null,
       moveHistory: [],
-      turnTimeLimit: POKER_CONFIG.commitTimeLimit,
+      turnTimeLimit: POKER_CONFIG.seedTimeLimit,
       turnStartedAt: Date.now(),
       createdAt: Date.now(),
       updatedAt: Date.now(),
@@ -276,7 +269,21 @@ export class PokerEngine extends BaseEngine {
     const playerState = state.players[playerId];
     if (!playerState) return 'Player state not found';
 
-    const moveData = move.data as PokerCommitMove | PokerBetMove | PokerRevealMove;
+    const moveData = move.data as PokerCommitMove | PokerBetMove | PokerRevealMove | PokerSeedCommitMove | PokerSeedRevealMove;
+
+    if (moveData.type === 'seed_commit') {
+      if (state.phase !== 'seeding') return 'Not in seeding phase';
+      if (state.seedCommitments?.[playerId]) return 'You already submitted a seed commitment';
+      if (!(moveData as PokerSeedCommitMove).seedCommitment) return 'Missing seed commitment';
+      return null;
+    }
+
+    if (moveData.type === 'seed_reveal') {
+      if (state.phase !== 'revealing') return 'Not in revealing phase';
+      if (state.seedsRevealed?.[playerId]) return 'You already revealed your seed';
+      if (!(moveData as PokerSeedRevealMove).seed) return 'Missing seed';
+      return null;
+    }
 
     if (moveData.type === 'commit') {
       if (state.phase !== 'deal') return 'Not in deal phase';
@@ -329,7 +336,7 @@ export class PokerEngine extends BaseEngine {
     if (action === 'raise') {
       const amount = bet.amount;
       if (!amount || amount <= 0) return 'Invalid raise amount';
-      const minRaise = state.currentBet + POKER_CONFIG.minRaise;
+      const minRaise = state.currentBet + state.blinds.big;
       // Allow all-in even if below minimum raise
       if (amount < minRaise && amount !== player.chips + player.currentBet) {
         return `Raise must be at least ${minRaise} (or all-in)`;
@@ -343,15 +350,141 @@ export class PokerEngine extends BaseEngine {
   }
 
   applyMove(gameState: GameState<PokerState>, playerId: string, move: Move): GameState<PokerState> {
-    const moveData = move.data as PokerCommitMove | PokerBetMove | PokerRevealMove;
+    const moveData = move.data as PokerCommitMove | PokerBetMove | PokerRevealMove | PokerSeedCommitMove | PokerSeedRevealMove;
 
+    if (moveData.type === 'seed_commit') {
+      return this.applySeedCommit(gameState, playerId, moveData as PokerSeedCommitMove, move);
+    }
+    if (moveData.type === 'seed_reveal') {
+      return this.applySeedReveal(gameState, playerId, moveData as PokerSeedRevealMove, move);
+    }
     if (moveData.type === 'commit') {
-      return this.applyCommit(gameState, playerId, moveData, move);
+      return this.applyCommit(gameState, playerId, moveData as PokerCommitMove, move);
     }
     if (moveData.type === 'bet') {
-      return this.applyBet(gameState, playerId, moveData, move);
+      return this.applyBet(gameState, playerId, moveData as PokerBetMove, move);
     }
     return this.applyReveal(gameState, playerId, moveData as PokerRevealMove, move);
+  }
+
+  private applySeedCommit(
+    gameState: GameState<PokerState>,
+    playerId: string,
+    seedCommit: PokerSeedCommitMove,
+    move: Move
+  ): GameState<PokerState> {
+    const newState = structuredClone(gameState);
+    if (!newState.state.seedCommitments) newState.state.seedCommitments = {};
+    newState.state.seedCommitments[playerId] = seedCommit.seedCommitment;
+    newState.moveHistory = [...newState.moveHistory, move];
+    newState.updatedAt = Date.now();
+
+    // Check if both players have committed seeds
+    const commitCount = Object.keys(newState.state.seedCommitments).length;
+    if (commitCount >= 2) {
+      newState.state.phase = 'revealing';
+      newState.turnTimeLimit = POKER_CONFIG.seedTimeLimit;
+      newState.turnStartedAt = Date.now();
+    }
+
+    return newState;
+  }
+
+  private applySeedReveal(
+    gameState: GameState<PokerState>,
+    playerId: string,
+    seedReveal: PokerSeedRevealMove,
+    move: Move
+  ): GameState<PokerState> {
+    const newState = structuredClone(gameState);
+    if (!newState.state.seedsRevealed) newState.state.seedsRevealed = {};
+    newState.state.seedsRevealed[playerId] = seedReveal.seed;
+    newState.moveHistory = [...newState.moveHistory, move];
+    newState.updatedAt = Date.now();
+
+    // When both seeds revealed, GameManager will call dealFromSeeds()
+    // We just transition to 'deal' phase as a flag
+    const revealCount = Object.keys(newState.state.seedsRevealed).length;
+    if (revealCount >= 2) {
+      newState.state.phase = 'deal';
+      newState.turnTimeLimit = POKER_CONFIG.commitTimeLimit;
+      newState.turnStartedAt = Date.now();
+    }
+
+    return newState;
+  }
+
+  /**
+   * Verify that a revealed seed matches its commitment: Poseidon(seed) === commitment.
+   * Called asynchronously from GameManager before applyMove.
+   */
+  async verifySeedReveal(commitment: string, seed: string): Promise<boolean> {
+    try {
+      const poseidon = await getPoseidon();
+      const hash = poseidon([BigInt(seed)]);
+      const computed = poseidon.F.toObject(hash).toString();
+      return computed === commitment;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Deterministic shuffle using Poseidon hash chain.
+   * Computes deckSeed = Poseidon(seed1, seed2), then uses the hash chain
+   * to perform Fisher-Yates shuffle. Same algorithm on server + client
+   * means anyone can verify the shuffle given both seeds.
+   */
+  async dealFromSeeds(gameState: GameState<PokerState>): Promise<GameState<PokerState>> {
+    const state = gameState.state;
+    const seeds = state.seedsRevealed!;
+    const playerIds = gameState.players.map(p => p.id).sort(); // deterministic order
+    const seed1 = seeds[playerIds[0]];
+    const seed2 = seeds[playerIds[1]];
+
+    const poseidon = await getPoseidon();
+
+    // Compute combined deck seed
+    const deckSeedHash = poseidon([BigInt(seed1), BigInt(seed2)]);
+    const deckSeed = poseidon.F.toObject(deckSeedHash);
+    state.deckSeed = deckSeed.toString();
+
+    // Deterministic Fisher-Yates via Poseidon hash chain
+    const deck = Array.from({ length: 52 }, (_, i) => i);
+    let hashState = deckSeed;
+    for (let i = 51; i > 0; i--) {
+      const nextHash = poseidon([hashState, BigInt(i)]);
+      hashState = poseidon.F.toObject(nextHash);
+      const j = Number(hashState % BigInt(i + 1));
+      [deck[i], deck[j]] = [deck[j], deck[i]];
+    }
+
+    state.deck = deck;
+
+    // Deal 2 cards to each player
+    const p1Cards: [number, number] = [deck.pop()!, deck.pop()!];
+    const p2Cards: [number, number] = [deck.pop()!, deck.pop()!];
+
+    state.players[gameState.players[0].id].holeCards = p1Cards;
+    state.players[gameState.players[1].id].holeCards = p2Cards;
+
+    // Post blinds
+    const { small: smallBlind, big: bigBlind } = state.blinds;
+    state.players[gameState.players[0].id].currentBet = smallBlind;
+    state.players[gameState.players[0].id].totalBet = smallBlind;
+    state.players[gameState.players[0].id].chips -= smallBlind;
+    state.players[gameState.players[1].id].currentBet = bigBlind;
+    state.players[gameState.players[1].id].totalBet = bigBlind;
+    state.players[gameState.players[1].id].chips -= bigBlind;
+    state.pot = smallBlind + bigBlind;
+    state.currentBet = bigBlind;
+
+    // Phase stays 'deal' — clients commit hand ZK proofs
+    gameState.turnTimeLimit = POKER_CONFIG.commitTimeLimit;
+    gameState.turnStartedAt = Date.now();
+    gameState.updatedAt = Date.now();
+
+    return gameState;
   }
 
   private applyCommit(
@@ -388,7 +521,9 @@ export class PokerEngine extends BaseEngine {
   ): GameState<PokerState> {
     const newState = structuredClone(gameState);
     const player = newState.state.players[playerId];
-    const opponentId = gameState.players.find(p => p.id !== playerId)!.id;
+    const opponentPlayer = gameState.players.find(p => p.id !== playerId);
+    if (!opponentPlayer) throw new Error('Opponent not found');
+    const opponentId = opponentPlayer.id;
     const opponent = newState.state.players[opponentId];
 
     newState.moveHistory = [...newState.moveHistory, move];
@@ -658,6 +793,19 @@ export class PokerEngine extends BaseEngine {
     // Strip deck (server-only)
     view.state.deck = [];
 
+    // During seeding, hide opponent's seed commitment (prevent deriving info)
+    if (view.state.phase === 'seeding' && view.state.seedCommitments) {
+      const filtered: Record<string, string> = {};
+      if (view.state.seedCommitments[playerId]) {
+        filtered[playerId] = view.state.seedCommitments[playerId];
+      }
+      // Show that opponent has committed (truthy placeholder) without revealing the value
+      for (const pid of Object.keys(view.state.seedCommitments)) {
+        if (pid !== playerId) filtered[pid] = 'committed';
+      }
+      view.state.seedCommitments = filtered;
+    }
+
     // Hide opponent's hole cards unless showdown+revealed or finished
     for (const [pid, ps] of Object.entries(view.state.players)) {
       if (pid !== playerId) {
@@ -676,6 +824,15 @@ export class PokerEngine extends BaseEngine {
     // Strip deck
     view.state.deck = [];
 
+    // During seeding, hide all seed commitments from spectators
+    if (view.state.phase === 'seeding' && view.state.seedCommitments) {
+      const filtered: Record<string, string> = {};
+      for (const pid of Object.keys(view.state.seedCommitments)) {
+        filtered[pid] = 'committed';
+      }
+      view.state.seedCommitments = filtered;
+    }
+
     // Hide all hole cards until finished
     if (view.state.phase !== 'finished') {
       for (const ps of Object.values(view.state.players)) {
@@ -690,7 +847,31 @@ export class PokerEngine extends BaseEngine {
     const newState = structuredClone(state);
     const pokerState = newState.state;
 
-    if (pokerState.phase === 'deal') {
+    if (pokerState.phase === 'seeding') {
+      // If one player committed seed and other didn't, committed player wins
+      const commitments = pokerState.seedCommitments ?? {};
+      const committedIds = Object.keys(commitments);
+      const allIds = newState.players.map(p => p.id);
+      const uncommittedIds = allIds.filter(id => !committedIds.includes(id));
+
+      if (committedIds.length === 1 && uncommittedIds.length === 1) {
+        newState.winner = committedIds[0];
+      } else {
+        newState.winner = 'draw';
+      }
+    } else if (pokerState.phase === 'revealing') {
+      // If one player revealed seed and other didn't, revealed player wins
+      const reveals = pokerState.seedsRevealed ?? {};
+      const revealedIds = Object.keys(reveals);
+      const allIds = newState.players.map(p => p.id);
+      const unrevealedIds = allIds.filter(id => !revealedIds.includes(id));
+
+      if (revealedIds.length === 1 && unrevealedIds.length === 1) {
+        newState.winner = revealedIds[0];
+      } else {
+        newState.winner = 'draw';
+      }
+    } else if (pokerState.phase === 'deal') {
       // If one committed and other didn't, committed player wins
       const entries = Object.entries(pokerState.players);
       const committed = entries.filter(([, ps]) => ps.committed);

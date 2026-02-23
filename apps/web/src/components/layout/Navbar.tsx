@@ -17,22 +17,13 @@ export function Navbar() {
     devWallets,
     disconnect,
     switchDevWallet,
-    checkConnection,
-    initListener,
     connectDevWallet,
     selectWallet,
     wallets,
-    openModal,
   } = useStellarWallet();
   const balance = usePlayerBalance((s) => s.balance);
   const [dropupOpen, setDropupOpen] = useState(false);
   const dropupRef = useRef<HTMLDivElement>(null);
-
-  useEffect(() => {
-    checkConnection();
-    const cleanup = initListener();
-    return cleanup;
-  }, [checkConnection, initListener]);
 
   // Close dropup on click outside
   useEffect(() => {
@@ -48,8 +39,9 @@ export function Navbar() {
 
   // Populate wallet list when dropup opens
   useEffect(() => {
-    if (dropupOpen) openModal().then(() => useStellarWallet.setState({ modalOpen: false }));
-  }, [dropupOpen, openModal]);
+    if (dropupOpen) useStellarWallet.getState().openModal().then(() => useStellarWallet.setState({ modalOpen: false }));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dropupOpen]);
 
   const shortAddress = address
     ? `${address.slice(0, 4)}...${address.slice(-4)}`
@@ -171,13 +163,13 @@ export function Navbar() {
                   strokeLinecap="round"
                   strokeLinejoin="round"
                 >
-                  <path d="M3 7.5L6 4.5L9 7.5" />
+                  <path d="M3 4.5L6 7.5L9 4.5" />
                 </svg>
               </button>
 
-              {/* Dropup menu */}
+              {/* Dropdown menu */}
               {dropupOpen && (
-                <div className="absolute bottom-full right-0 mb-2 w-64 rounded-xl border border-arena-border bg-arena-bg/95 backdrop-blur-md shadow-[0_0_30px_rgba(0,0,0,0.5)] overflow-hidden">
+                <div className="absolute top-full right-0 mt-2 w-64 rounded-xl border border-arena-border bg-arena-bg/95 backdrop-blur-md shadow-[0_0_30px_rgba(0,0,0,0.5)] overflow-hidden">
                   <div className="px-4 pt-3 pb-2">
                     <p className="text-[10px] uppercase tracking-widest text-white/30 font-medium">
                       Select Wallet

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Sidebar } from "./Sidebar";
@@ -12,12 +12,31 @@ const MOBILE_NAV = [
   { href: "/live", label: "Live" },
   { href: "/agent", label: "Agents" },
   { href: "/leaderboard", label: "Leaderboard" },
+  { href: "/verify", label: "Verify" },
 ];
 
 export function LayoutShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const isArena = pathname.startsWith("/arena");
+  const isArena = pathname?.startsWith("/arena") ?? false;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  // Defer layout decision to avoid hydration mismatch
+  // (SSR may not have the same pathname as the client during navigation)
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  // During SSR and first client render: use a neutral wrapper that works for both layouts.
+  // After mount, switch to the correct layout.
+  if (!mounted) {
+    return (
+      <div className="flex h-screen w-full overflow-hidden bg-arena-bg">
+        <div className="flex flex-1 flex-col overflow-hidden">
+          <main className="flex-1 overflow-y-auto overflow-x-hidden scroll-smooth">
+            {children}
+          </main>
+        </div>
+      </div>
+    );
+  }
 
   // Arena pages: use the old top-navbar layout
   if (isArena) {

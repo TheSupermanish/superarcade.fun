@@ -79,78 +79,61 @@ export function WalletModal() {
 
         {/* Wallet List */}
         <div className="px-4 pb-4 max-h-80 overflow-y-auto">
-          {/* Quick Start — Dev Wallet Pool */}
-          {devWallets.length > 0 && (
-            <div className="mb-3">
-              <p className="text-[10px] uppercase tracking-widest text-white/20 px-2 mb-2">
-                Quick Start
-              </p>
-              <div className="grid grid-cols-2 gap-1.5">
-                {devWallets.map((dw) => (
-                  <button
-                    key={dw.slot}
-                    onClick={() => connectDevWallet(dw.slot)}
-                    disabled={isConnecting}
-                    className="flex items-center gap-2 px-3 py-2.5 rounded-xl border border-neon-green/30 bg-neon-green/5 hover:border-neon-green/60 hover:bg-neon-green/10 transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
-                  >
-                    <span className="w-5 h-5 rounded-md bg-neon-green/20 flex items-center justify-center text-[10px] font-bold text-neon-green shrink-0">
-                      {dw.slot}
+          {/* External wallets (Freighter etc.) */}
+          <div className="mb-3">
+            <p className="text-[10px] uppercase tracking-widest text-white/20 px-2 mb-2">
+              {available.length > 0 ? "External Wallets" : "Wallets"}
+            </p>
+            <div className="flex flex-col gap-1">
+              {available.map((wallet) => (
+                <WalletButton
+                  key={wallet.id}
+                  wallet={wallet}
+                  onClick={() => selectWallet(wallet.id)}
+                  isConnecting={isConnecting}
+                />
+              ))}
+              {notInstalled.map((wallet) => (
+                <WalletButton
+                  key={wallet.id}
+                  wallet={wallet}
+                  isConnecting={false}
+                />
+              ))}
+            </div>
+          </div>
+
+          {/* Dev Wallets */}
+          <div>
+            <p className="text-[10px] uppercase tracking-widest text-white/20 px-2 mb-2">
+              Dev Wallets
+            </p>
+            <div className="flex flex-col gap-1">
+              {devWallets.map((dw) => (
+                <button
+                  key={dw.slot}
+                  onClick={() => connectDevWallet(dw.slot)}
+                  disabled={isConnecting}
+                  className="flex items-center gap-3 w-full px-3 py-3 rounded-xl border border-neon-green/30 bg-neon-green/5 hover:border-neon-green/60 hover:bg-neon-green/10 transition-all cursor-pointer disabled:opacity-50 disabled:pointer-events-none"
+                >
+                  <div className="w-8 h-8 rounded-lg bg-neon-green/20 flex items-center justify-center shrink-0">
+                    <span className="text-xs font-bold text-neon-green">
+                      D{dw.slot}
                     </span>
-                    <span className="font-mono text-xs text-neon-green truncate">
-                      {truncate(dw.address)}
-                    </span>
-                  </button>
-                ))}
-              </div>
-              <p className="text-[10px] text-white/20 px-2 mt-1.5">
-                Pre-funded testnet wallets — no extension needed
-              </p>
+                  </div>
+                  <span className="text-sm font-medium text-white">
+                    Dev Wallet {dw.slot}
+                  </span>
+                  <span className="ml-auto font-mono text-[10px] text-neon-green/60">
+                    {truncate(dw.address)}
+                  </span>
+                </button>
+              ))}
             </div>
-          )}
-
-          {/* Available wallets */}
-          {available.length > 0 && (
-            <div className="mb-3">
-              <p className="text-[10px] uppercase tracking-widest text-white/20 px-2 mb-2">
-                External Wallets
-              </p>
-              <div className="flex flex-col gap-1">
-                {available.map((wallet) => (
-                  <WalletButton
-                    key={wallet.id}
-                    wallet={wallet}
-                    onClick={() => selectWallet(wallet.id)}
-                    isConnecting={isConnecting}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Not installed */}
-          {notInstalled.length > 0 && (
-            <div>
-              <p className="text-[10px] uppercase tracking-widest text-white/20 px-2 mb-2">
-                Not Installed
-              </p>
-              <div className="flex flex-col gap-1">
-                {notInstalled.map((wallet) => (
-                  <WalletButton
-                    key={wallet.id}
-                    wallet={wallet}
-                    isConnecting={false}
-                  />
-                ))}
-              </div>
-            </div>
-          )}
-
-          {wallets.length === 0 && devWallets.length === 0 && (
-            <div className="py-8 text-center">
-              <div className="w-6 h-6 border-2 border-neon-green border-t-transparent rounded-full animate-spin mx-auto mb-3" />
-              <p className="text-xs text-white/30">Loading wallets...</p>
-            </div>
-          )}
+            <p className="text-[10px] text-white/20 px-2 mt-1.5">
+              Pre-funded testnet wallets — no extension needed
+            </p>
+          </div>
         </div>
 
         {/* Footer */}

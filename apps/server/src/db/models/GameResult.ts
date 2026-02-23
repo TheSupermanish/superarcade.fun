@@ -11,7 +11,11 @@ export interface IGameResult extends Document {
   payouts: { playerId: string; amount: number; type: 'win' | 'refund' | 'fee' }[];
   moveCount: number;
   stellarSessionId?: number;
+  startGameTxHash?: string;
+  endGameTxHash?: string;
   duration: number;
+  zkProofs: { playerId: string; circuitId: string; commitmentHash: string; txHash: string }[];
+  playerAddresses: { playerId: string; address: string }[];
 }
 
 const GameResultSchema = new Schema<IGameResult>(
@@ -38,7 +42,23 @@ const GameResultSchema = new Schema<IGameResult>(
     ],
     moveCount: { type: Number, default: 0 },
     stellarSessionId: { type: Number },
+    startGameTxHash: { type: String },
+    endGameTxHash: { type: String },
     duration: { type: Number, default: 0 },
+    zkProofs: [
+      {
+        playerId: { type: String, required: true },
+        circuitId: { type: String, required: true },
+        commitmentHash: { type: String, required: true },
+        txHash: { type: String, required: true },
+      },
+    ],
+    playerAddresses: [
+      {
+        playerId: { type: String, required: true },
+        address: { type: String, required: true },
+      },
+    ],
   },
   { timestamps: true }
 );

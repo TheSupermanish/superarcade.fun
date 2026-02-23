@@ -5,7 +5,7 @@ import { RoomList } from "@/components/lobby/RoomList";
 import { useSocket } from "@/lib/socket";
 import { useSocketConnected } from "@/lib/socket";
 import { useRouter } from "next/navigation";
-import { CLIENT_EVENTS, GAME_TYPES, WAGER_CONFIG, STROOPS_PER_XLM } from "@moltiply/shared";
+import { CLIENT_EVENTS, GAME_TYPES, WAGER_CONFIG } from "@moltiply/shared";
 import type { Room } from "@moltiply/shared";
 import { useStellarWallet } from "@/hooks/useStellarWallet";
 
@@ -88,36 +88,16 @@ export default function HomePage() {
   const [creating, setCreating] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
   const [wager, setWager] = useState("10");
-  const { address, isGuest, allowance, approving, approveEscrow, refreshAllowance, openModal } = useStellarWallet();
+  const { address, openModal } = useStellarWallet();
 
-  // Refresh allowance when wallet connects
-  useEffect(() => {
-    if (address && !isGuest) {
-      refreshAllowance();
-    }
-  }, [address, isGuest, refreshAllowance]);
-
-  const wagerNum = parseInt(wager, 10) || 0;
-  const needsApproval = wagerNum > 0 && !isGuest && address && allowance < wagerNum;
-  const needsWallet = wagerNum > 0 && !address;
-
-  const handleApprove = async () => {
-    try {
-      await approveEscrow(wagerNum * STROOPS_PER_XLM);
-    } catch {
-      // error is set in the store
-    }
-  };
+  const needsWallet = !address;
 
   const createAndJoin = (gameType: string) => {
     if (!socket || creating) return;
-    // Need wallet for wagered games
     if (needsWallet) {
       openModal();
       return;
     }
-    // Need approval for wagered games with external wallet
-    if (needsApproval) return;
 
     setCreating(gameType);
 
@@ -219,21 +199,13 @@ export default function HomePage() {
               >
                 CONNECT WALLET TO PLAY
               </button>
-            ) : needsApproval ? (
-              <button
-                onClick={handleApprove}
-                disabled={approving}
-                className="flex items-center gap-2 rounded-xl bg-yellow-500 px-7 py-3.5 text-sm font-bold text-arena-bg shadow-[0_0_20px_rgba(234,179,8,0.3)] transition-all hover:shadow-[0_0_30px_rgba(234,179,8,0.5)] hover:-translate-y-0.5 disabled:opacity-50"
-              >
-                {approving ? "APPROVING..." : `APPROVE XLM TO PLAY`}
-              </button>
             ) : (
               <button
                 onClick={() => createAndJoin(GAME_TYPES.RPS)}
                 disabled={!connected || creating === GAME_TYPES.RPS}
                 className="flex items-center gap-2 rounded-xl bg-neon-green px-7 py-3.5 text-sm font-bold text-arena-bg shadow-[0_0_20px_rgba(0,255,136,0.3)] transition-all hover:shadow-[0_0_30px_rgba(0,255,136,0.5)] hover:-translate-y-0.5 disabled:opacity-50 disabled:hover:translate-y-0"
               >
-                {creating === GAME_TYPES.RPS ? "CREATING..." : wager !== "0" ? `PLAY ZK RPS · ${wager} XLM` : "PLAY ZK RPS"}
+                {creating === GAME_TYPES.RPS ? "CREATING..." : `PLAY ZK RPS · ${wager} XLM`}
               </button>
             )}
             <div className="flex flex-col px-4 border-l border-white/10">
@@ -277,28 +249,11 @@ export default function HomePage() {
                   : "border border-arena-border bg-transparent text-white/40 hover:bg-white/5 hover:text-white"
               }`}
             >
-              {amount === 0 ? "Free" : `${amount} XLM`}
+              {`${amount} XLM`}
             </button>
           ))}
         </div>
       </div>
-
-      {/* Approval Banner */}
-      {needsApproval && (
-        <div className="mb-6 flex items-center gap-3 rounded-xl border border-yellow-500/30 bg-yellow-500/5 px-4 py-3">
-          <div className="w-2 h-2 rounded-full bg-yellow-500 animate-pulse" />
-          <span className="text-xs text-yellow-400 flex-1">
-            You need to approve XLM spending before playing wagered games.
-          </span>
-          <button
-            onClick={handleApprove}
-            disabled={approving}
-            className="px-4 py-1.5 rounded-lg bg-yellow-500 text-arena-bg text-xs font-bold hover:shadow-[0_0_15px_rgba(234,179,8,0.4)] transition-all disabled:opacity-50"
-          >
-            {approving ? "APPROVING..." : "APPROVE XLM"}
-          </button>
-        </div>
-      )}
 
       {/* Game Cards Grid */}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
@@ -310,10 +265,7 @@ export default function HomePage() {
             wager={wager}
             onPlay={() => createAndJoin(card.id)}
             disabled={!!card.disabled || !connected}
-            needsApproval={!!needsApproval}
-            needsWallet={!!needsWallet}
-            approving={approving}
-            onApprove={handleApprove}
+            needsWallet={needsWallet}
             onConnectWallet={openModal}
           />
         ))}
@@ -348,10 +300,7 @@ function GameCard({
   wager,
   onPlay,
   disabled,
-  needsApproval,
   needsWallet,
-  approving,
-  onApprove,
   onConnectWallet,
 }: {
   card: GameCardData;
@@ -359,14 +308,10 @@ function GameCard({
   wager: string;
   onPlay: () => void;
   disabled: boolean;
-  needsApproval: boolean;
   needsWallet: boolean;
-  approving: boolean;
-  onApprove: () => void;
   onConnectWallet: () => void;
 }) {
   const isComingSoon = !!card.disabled;
-  const isWagered = wager !== "0";
 
   return (
     <div
@@ -434,20 +379,12 @@ function GameCard({
             >
               Coming Soon
             </button>
-          ) : isWagered && needsWallet ? (
+          ) : needsWallet ? (
             <button
               onClick={onConnectWallet}
               className="mt-1 w-full rounded-lg bg-neon-purple/20 py-2 text-xs font-bold text-neon-purple transition-all hover:bg-neon-purple/30 border border-neon-purple/30"
             >
               Connect Wallet
-            </button>
-          ) : isWagered && needsApproval ? (
-            <button
-              onClick={onApprove}
-              disabled={approving}
-              className="mt-1 w-full rounded-lg bg-yellow-500/20 py-2 text-xs font-bold text-yellow-400 transition-all hover:bg-yellow-500/30 border border-yellow-500/30 disabled:opacity-50"
-            >
-              {approving ? "Approving..." : `Approve XLM`}
             </button>
           ) : (
             <button
@@ -455,7 +392,7 @@ function GameCard({
               disabled={disabled || creating}
               className="mt-1 w-full rounded-lg bg-white/5 py-2 text-xs font-bold text-white transition-all hover:bg-neon-green hover:text-arena-bg disabled:opacity-40 disabled:hover:bg-white/5 disabled:hover:text-white"
             >
-              {creating ? "Creating..." : isWagered ? `Play ${wager} XLM` : "New Game"}
+              {creating ? "Creating..." : `Play ${wager} XLM`}
             </button>
           )}
         </div>

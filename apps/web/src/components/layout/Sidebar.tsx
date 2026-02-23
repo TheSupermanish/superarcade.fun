@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useSocket, useSocketConnected } from "@/lib/socket";
@@ -70,6 +70,16 @@ const NAV_ITEMS: { href: string; label: string; icon: ReactNode }[] = [
       </svg>
     ),
   },
+  {
+    href: "/verify",
+    label: "Verify",
+    icon: (
+      <svg className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        <path d="M9 12l2 2 4-4" />
+      </svg>
+    ),
+  },
 ];
 
 export function Sidebar() {
@@ -77,6 +87,7 @@ export function Sidebar() {
   const router = useRouter();
   const socket = useSocket();
   const connected = useSocketConnected();
+  const [joinId, setJoinId] = useState("");
   const {
     address,
     isConnecting,
@@ -87,8 +98,6 @@ export function Sidebar() {
     approving,
     disconnect,
     switchDevWallet,
-    checkConnection,
-    initListener,
     openModal,
     approveEscrow,
     refreshAllowance,
@@ -96,12 +105,6 @@ export function Sidebar() {
   const balance = usePlayerBalance((s) => s.balance);
   const rooms = useGameStore((s) => s.rooms);
   const setRooms = useGameStore((s) => s.setRooms);
-
-  useEffect(() => {
-    checkConnection();
-    const cleanup = initListener();
-    return cleanup;
-  }, [checkConnection, initListener]);
 
   // Subscribe to lobby rooms for quick join
   useEffect(() => {
@@ -191,6 +194,40 @@ export function Sidebar() {
               );
             })}
           </nav>
+
+          {/* Join by Room ID */}
+          <div>
+            <p className="text-[10px] uppercase tracking-widest text-white/20 px-2 mb-2">
+              Join Game
+            </p>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={joinId}
+                onChange={(e) => setJoinId(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && joinId.trim()) {
+                    router.push(`/arena/${joinId.trim()}`);
+                    setJoinId("");
+                  }
+                }}
+                placeholder="Room ID"
+                className="flex-1 min-w-0 px-3 py-2 rounded-lg bg-arena-surface border border-arena-border text-xs text-white placeholder:text-white/20 focus:outline-none focus:border-neon-green/40"
+              />
+              <button
+                onClick={() => {
+                  if (joinId.trim()) {
+                    router.push(`/arena/${joinId.trim()}`);
+                    setJoinId("");
+                  }
+                }}
+                disabled={!joinId.trim()}
+                className="shrink-0 px-3 py-2 rounded-lg bg-neon-green/10 text-neon-green border border-neon-green/20 text-[10px] font-bold hover:bg-neon-green/20 transition-all disabled:opacity-30"
+              >
+                Join
+              </button>
+            </div>
+          </div>
 
           {/* Quick Join */}
           {waitingRooms.length > 0 && (

@@ -152,7 +152,7 @@ export interface RPSRevealMove {
 }
 
 // Poker specific
-export type PokerPhase = 'deal' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'finished';
+export type PokerPhase = 'seeding' | 'revealing' | 'deal' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'finished';
 
 export type PokerBetAction = 'fold' | 'check' | 'call' | 'raise';
 
@@ -178,6 +178,9 @@ export interface PokerState {
   blinds: { small: number; big: number };
   dealerPlayerId: string;
   deck: number[]; // server-only, stripped in views
+  seedCommitments?: Record<string, string>; // playerId -> Poseidon(seed) commitment
+  seedsRevealed?: Record<string, string>;   // playerId -> revealed seed
+  deckSeed?: string;                         // Poseidon(seed1, seed2) — set after both reveal
   lastAction?: { playerId: string; action: PokerBetAction; amount?: number };
   handResult?: {
     winnerId: string;
@@ -203,6 +206,17 @@ export interface PokerRevealMove {
   card1: number;
   card2: number;
   salt: string;
+}
+
+export interface PokerSeedCommitMove {
+  type: 'seed_commit';
+  seedCommitment: string; // Poseidon(seed)
+  proof: string;          // JSON stringified Groth16 proof
+}
+
+export interface PokerSeedRevealMove {
+  type: 'seed_reveal';
+  seed: string;           // the raw seed value
 }
 
 // Wager

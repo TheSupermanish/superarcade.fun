@@ -10,6 +10,10 @@ import { socketAuthMiddleware } from './socket/middleware';
 import agentRoutes from './api/routes/agent';
 import { createGamesRouter } from './api/routes/games';
 import { createLeaderboardRouter } from './api/routes/leaderboard';
+import { initDevWallets } from './services/DevWalletService';
+import { AutoMatchmaker } from './bot/AutoMatchmaker';
+import { queryXlmBalance } from './blockchain/stellar';
+import { PlayerProfileModel } from './db/models/PlayerProfile';
 
 const PORT = process.env.PORT || 23337;
 const CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:2337';
@@ -17,6 +21,9 @@ const CORS_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:2337';
 async function main() {
   // Connect to MongoDB
   await connectDB();
+
+  // Load dev wallet secrets from env
+  initDevWallets();
 
   // Express app
   const app = express();
@@ -51,11 +58,16 @@ async function main() {
   app.use('/api/games', createGamesRouter(gameManager));
   app.use('/api/leaderboard', createLeaderboardRouter(gameManager));
 
-  // Player balance endpoint
+  // Player balance endpoint — queries on-chain XLM balance
   app.get('/api/player/:playerId/balance', async (req, res) => {
     try {
-      const balance = await balanceService.getBalance(req.params.playerId);
-      res.json({ balance });
+      const profile = await PlayerProfileModel.findOne({ playerId: req.params.playerId });
+      if (profile?.walletAddress) {
+        const balance = await queryXlmBalance(profile.walletAddress);
+        res.json({ balance, source: 'chain' });
+      } else {
+        res.json({ balance: 0, source: 'none' });
+      }
     } catch (err) {
       res.status(500).json({ error: err instanceof Error ? err.message : 'Unknown error' });
     }
@@ -63,6 +75,15 @@ async function main() {
 
   // Socket handlers
   registerSocketHandlers(io, gameManager, balanceService);
+
+  // Auto-matchmaking bots
+  const botEnabled = process.env.BOT_MATCHMAKER_ENABLED !== 'false';
+  if (botEnabled) {
+    const matchmaker = new AutoMatchmaker(gameManager, balanceService);
+    gameManager.onStateChange((room) => matchmaker.onStateChange(room));
+    gameManager.onGameEnd((roomId) => matchmaker.onGameEnd(roomId));
+    matchmaker.start();
+  }
 
   // Start
   httpServer.listen(PORT, () => {

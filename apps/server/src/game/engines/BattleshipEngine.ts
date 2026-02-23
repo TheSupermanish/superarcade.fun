@@ -205,7 +205,9 @@ export class BattleshipEngine extends BaseEngine {
     move: Move
   ): GameState<BattleshipState> {
     const newState = structuredClone(gameState);
-    const opponentId = newState.players.find(p => p.id !== playerId)!.id;
+    const opponentPlayer = newState.players.find(p => p.id !== playerId);
+    if (!opponentPlayer) throw new Error('Opponent not found');
+    const opponentId = opponentPlayer.id;
     const opponentBoard = newState.state.boards[opponentId];
 
     const isHit = opponentBoard.cells[shot.position] === 'ship';
@@ -243,7 +245,9 @@ export class BattleshipEngine extends BaseEngine {
     if (state.phase !== 'playing' && state.phase !== 'finished') return null;
 
     for (const player of gameState.players) {
-      const opponentId = gameState.players.find(p => p.id !== player.id)!.id;
+      const opponentPlayer = gameState.players.find(p => p.id !== player.id);
+      if (!opponentPlayer) continue;
+      const opponentId = opponentPlayer.id;
       const opponentBoard = state.boards[opponentId];
 
       // Count unhit ship cells

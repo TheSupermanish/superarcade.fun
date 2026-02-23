@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useSocket } from "@/lib/socket";
 import { useGameStore } from "@/hooks/useGameStore";
 import { CLIENT_EVENTS, SERVER_EVENTS, STROOPS_PER_XLM } from "@moltiply/shared";
@@ -12,6 +12,7 @@ export function RoomList() {
   const socket = useSocket();
   const rooms = useGameStore((s) => s.rooms);
   const setRooms = useGameStore((s) => s.setRooms);
+  const playerId = useGameStore((s) => s.playerId);
   const router = useRouter();
   const { address, isGuest, allowance, approving, approveEscrow, openModal } = useStellarWallet();
 
@@ -37,11 +38,16 @@ export function RoomList() {
     }
   };
 
+  const [joiningRoomId, setJoiningRoomId] = useState<string | null>(null);
+
   const joinRoom = (roomId: string) => {
-    if (!socket) return;
+    if (!socket || joiningRoomId) return;
+    setJoiningRoomId(roomId);
     socket.emit(CLIENT_EVENTS.ROOM_JOIN, { roomId }, (res: { success: boolean; room?: Room }) => {
       if (res.success) {
         router.push(`/arena/${roomId}`);
+      } else {
+        setJoiningRoomId(null);
       }
     });
   };
@@ -118,7 +124,14 @@ export function RoomList() {
           </div>
 
           <div className="flex gap-2">
-            {room.status === "waiting" && room.players.length < room.maxPlayers && (
+            {room.players.some(p => p.id === playerId) ? (
+              <button
+                onClick={() => router.push(`/arena/${room.id}`)}
+                className="flex-1 py-2 bg-neon-green/10 text-neon-green border border-neon-green/30 rounded-lg text-sm font-bold hover:bg-neon-green/20 transition-colors"
+              >
+                Rejoin
+              </button>
+            ) : room.status === "waiting" && room.players.length < room.maxPlayers ? (
               roomNeedsWallet(room) ? (
                 <button
                   onClick={openModal}
@@ -137,20 +150,20 @@ export function RoomList() {
               ) : (
                 <button
                   onClick={() => joinRoom(room.id)}
-                  className="flex-1 py-2 bg-neon-green/10 text-neon-green border border-neon-green/30 rounded-lg text-sm hover:bg-neon-green/20 transition-colors"
+                  disabled={joiningRoomId === room.id}
+                  className="flex-1 py-2 bg-neon-green/10 text-neon-green border border-neon-green/30 rounded-lg text-sm hover:bg-neon-green/20 transition-colors disabled:opacity-50"
                 >
-                  Join
+                  {joiningRoomId === room.id ? "Joining..." : "Join"}
                 </button>
               )
-            )}
-            {room.status === "active" && (
+            ) : room.status === "active" ? (
               <button
                 onClick={() => spectateRoom(room.id)}
                 className="flex-1 py-2 bg-neon-purple/10 text-neon-purple border border-neon-purple/30 rounded-lg text-sm hover:bg-neon-purple/20 transition-colors"
               >
                 Watch
               </button>
-            )}
+            ) : null}
           </div>
         </div>
       ))}

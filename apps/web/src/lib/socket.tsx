@@ -1,21 +1,27 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { io, type Socket } from "socket.io-client";
 import { useStellarWallet } from "@/hooks/useStellarWallet";
 import { usePlayerBalance } from "@/hooks/usePlayerBalance";
 import { useGameStore } from "@/hooks/useGameStore";
 import { SERVER_EVENTS } from "@moltiply/shared";
+// NOTE: usePlayerBalance and useGameStore are accessed via .getState() inside socket
+// handlers to avoid putting function references in the useEffect dependency array.
 
 const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:23337";
 
 function getOrCreateClientId(): string {
   if (typeof window === "undefined") return "ssr";
+  // Use sessionStorage so each tab gets its own clientId.
+  // This prevents the ghost cleanup from treating two tabs with different
+  // dev wallets as the same user switching wallets (which causes the room
+  // slot to be transferred back and forth between them).
   const key = "moltiply-client-id";
-  let id = localStorage.getItem(key);
+  let id = sessionStorage.getItem(key);
   if (!id) {
     id = `player-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-    localStorage.setItem(key, id);
+    sessionStorage.setItem(key, id);
   }
   return id;
 }
@@ -25,10 +31,36 @@ const SocketContext = createContext<Socket | null>(null);
 export function SocketProvider({ children }: { children: ReactNode }) {
   const [socket, setSocket] = useState<Socket | null>(null);
   const walletAddress = useStellarWallet((s) => s.address);
-  const setBalance = usePlayerBalance((s) => s.setBalance);
-  const setPlayerId = useGameStore((s) => s.setPlayerId);
+  const walletReady = useStellarWallet((s) => s._initialized);
+  const prevWalletRef = useRef(walletAddress);
+
+  // When walletAddress changes, immediately clear the socket so components
+  // can't use the stale socket (which will be disconnected by the effect cleanup).
+  // This prevents a race condition where room is created on the old socket
+  // right before it disconnects.
+  if (prevWalletRef.current !== walletAddress) {
+    prevWalletRef.current = walletAddress;
+    if (socket) {
+      setSocket(null);
+    }
+  }
+
+  // One-time wallet initialization — runs once on app mount.
+  // checkConnection synchronously loads the dev wallet from localStorage and sets
+  // _initialized=true in one atomic set(), so the socket effect below sees the
+  // correct walletAddress on its FIRST run (no Guest→Wallet oscillation).
+  useEffect(() => {
+    useStellarWallet.getState().checkConnection();
+    const cleanup = useStellarWallet.getState().initListener();
+    return cleanup;
+  }, []);
 
   useEffect(() => {
+    // Wait for wallet initialization before creating socket.
+    // This prevents creating a Guest socket that's immediately torn down
+    // when checkConnection loads the dev wallet from localStorage.
+    if (!walletReady) return;
+
     const clientId = getOrCreateClientId();
 
     const displayName = walletAddress
@@ -46,30 +78,54 @@ export function SocketProvider({ children }: { children: ReactNode }) {
 
     s.on("connect", () => {
       console.log("[Socket] Connected:", s.id);
-      // Set stable player ID immediately (same logic as server middleware)
       const stableId = walletAddress || clientId;
-      setPlayerId(stableId);
+      useGameStore.getState().setPlayerId(stableId);
       setSocket(s);
     });
     s.on("disconnect", () => {
       console.log("[Socket] Disconnected");
     });
 
-    // Listen for balance updates (server also sends playerId for confirmation)
     s.on(SERVER_EVENTS.BALANCE_UPDATED, (data: { balance: number; playerId?: string }) => {
-      setBalance(data.balance);
-      // Server confirms the stable player ID — use it if available
+      usePlayerBalance.getState().setBalance(data.balance);
       if (data.playerId) {
-        setPlayerId(data.playerId);
+        useGameStore.getState().setPlayerId(data.playerId);
       }
+    });
+
+    s.on(SERVER_EVENTS.ESCROW_LOCKING, (data: { message?: string }) => {
+      useGameStore.getState().setEscrowStatus('locking');
+      useGameStore.getState().setEscrowMessage(data.message ?? 'Locking XLM escrow on Stellar...');
+    });
+
+    s.on(SERVER_EVENTS.ESCROW_SETTLING, (data: { message?: string }) => {
+      useGameStore.getState().setEscrowStatus('settling');
+      useGameStore.getState().setEscrowMessage(data.message ?? 'Settling payout on Stellar...');
+    });
+
+    s.on(SERVER_EVENTS.ESCROW_FAILED, (data: { message?: string }) => {
+      useGameStore.getState().setEscrowStatus('failed');
+      useGameStore.getState().setEscrowMessage(data.message ?? 'Escrow operation failed');
+    });
+
+    s.on(SERVER_EVENTS.ESCROW_STARTED, () => {
+      useGameStore.getState().setEscrowStatus('locked');
+      useGameStore.getState().setEscrowMessage(null);
     });
 
     return () => {
       s.off(SERVER_EVENTS.BALANCE_UPDATED);
+      s.off(SERVER_EVENTS.ESCROW_LOCKING);
+      s.off(SERVER_EVENTS.ESCROW_SETTLING);
+      s.off(SERVER_EVENTS.ESCROW_FAILED);
+      s.off(SERVER_EVENTS.ESCROW_STARTED);
       s.disconnect();
       setSocket(null);
     };
-  }, [walletAddress, setBalance, setPlayerId]);
+  // Only recreate socket when walletAddress changes or wallet becomes ready.
+  // Store setters are accessed via getState() to avoid dependency on function references.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [walletAddress, walletReady]);
 
   return <SocketContext.Provider value={socket}>{children}</SocketContext.Provider>;
 }

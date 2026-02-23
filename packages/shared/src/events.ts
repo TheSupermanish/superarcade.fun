@@ -30,6 +30,10 @@ export const SERVER_EVENTS = {
   BATTLESHIP_SHOT_RESULT: 'battleship:shot_result',
   // ZK on-chain verification
   ZK_VERIFIED_ONCHAIN: 'zk:verified_onchain',
-  // Escrow settlement
+  // On-chain game lifecycle
+  ESCROW_LOCKING: 'escrow:locking',
+  ESCROW_STARTED: 'escrow:started',
+  ESCROW_SETTLING: 'escrow:settling',
   ESCROW_SETTLED: 'escrow:settled',
+  ESCROW_FAILED: 'escrow:failed',
 } as const;

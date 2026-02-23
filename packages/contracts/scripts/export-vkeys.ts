@@ -117,6 +117,7 @@ const circuits = [
   { path: join(vkeyDir, 'choice_commitment_vkey.json'), id: 'choice' },
   { path: join(vkeyDir, 'board_commitment_vkey.json'), id: 'board' },
   { path: join(vkeyDir, 'hand_commitment_vkey.json'), id: 'hand' },
+  { path: join(vkeyDir, 'seed_commitment_vkey.json'), id: 'seed' },
 ];
 
 console.log('Exporting verification keys for Soroban ZK Verifier...');

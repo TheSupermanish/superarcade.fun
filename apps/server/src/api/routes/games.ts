@@ -4,6 +4,7 @@ import { validateApiKey } from '../../socket/middleware';
 import { getEngine } from '../../game/engines';
 import type { Player } from '@moltiply/shared';
 import { buildApprovalTx, checkAllowance, buildAgentApprovalTx } from '../../blockchain/stellar';
+import { GameResultModel } from '../../db/models/GameResult';
 
 export function createGamesRouter(gameManager: GameManager): Router {
   const router = Router();
@@ -18,6 +19,36 @@ export function createGamesRouter(gameManager: GameManager): Router {
   router.get('/active', (_req, res) => {
     const rooms = gameManager.getAllRooms().filter(r => r.status === 'active');
     res.json({ rooms });
+  });
+
+  // Recent completed games (public, no auth)
+  router.get('/recent', async (_req, res) => {
+    try {
+      const games = await GameResultModel.find()
+        .sort({ createdAt: -1 })
+        .limit(20)
+        .select('roomId gameType players winner wagerAmount potSize duration zkProofs createdAt')
+        .lean();
+      res.json({ games });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unknown error' });
+    }
+  });
+
+  // Player game history by wallet address (public, no auth)
+  router.get('/player/:address/history', async (req, res) => {
+    try {
+      const games = await GameResultModel.find({
+        'playerAddresses.address': req.params.address,
+      })
+        .sort({ createdAt: -1 })
+        .limit(50)
+        .select('roomId gameType players winner wagerAmount potSize duration zkProofs playerAddresses createdAt')
+        .lean();
+      res.json({ games });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unknown error' });
+    }
   });
 
   // Create a game room (agent only via REST)
@@ -148,6 +179,20 @@ export function createGamesRouter(gameManager: GameManager): Router {
   router.get('/allowance/:address', async (req, res) => {
     const allowance = await checkAllowance(req.params.address);
     res.json({ allowance });
+  });
+
+  // Public: verify a completed game (no auth required)
+  router.get('/:roomId/verify', async (req, res) => {
+    try {
+      const result = await GameResultModel.findOne({ roomId: req.params.roomId }).lean();
+      if (!result) {
+        res.status(404).json({ error: 'No game found with this Room ID' });
+        return;
+      }
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unknown error' });
+    }
   });
 
   // Agent-only: build and submit approval transaction (agent has its own keypair)

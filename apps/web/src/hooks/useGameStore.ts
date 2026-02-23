@@ -22,6 +22,12 @@ interface GameStore {
   potSize: number;
   setPotSize: (size: number) => void;
 
+  // Escrow state
+  escrowStatus: 'idle' | 'locking' | 'locked' | 'settling' | 'settled' | 'failed';
+  escrowMessage: string | null;
+  setEscrowStatus: (status: 'idle' | 'locking' | 'locked' | 'settling' | 'settled' | 'failed') => void;
+  setEscrowMessage: (msg: string | null) => void;
+
   // Player identity
   playerId: string | null;
   setPlayerId: (id: string | null) => void;
@@ -42,6 +48,11 @@ export const useGameStore = create<GameStore>((set) => ({
   setPayouts: (payouts) => set({ payouts }),
   potSize: 0,
   setPotSize: (size) => set({ potSize: size }),
+
+  escrowStatus: 'idle',
+  escrowMessage: null,
+  setEscrowStatus: (status) => set({ escrowStatus: status }),
+  setEscrowMessage: (msg) => set({ escrowMessage: msg }),
 
   playerId: null,
   setPlayerId: (id) => set({ playerId: id }),

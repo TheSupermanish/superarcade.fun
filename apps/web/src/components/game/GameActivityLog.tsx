@@ -70,16 +70,41 @@ function buildLogEntries(
     ? gameState.state as RPSState
     : null;
 
-  for (const move of gameState.moveHistory) {
+  for (let moveIdx = 0; moveIdx < gameState.moveHistory.length; moveIdx++) {
+    const move = gameState.moveHistory[moveIdx];
     const data = move.data as Record<string, unknown>;
     const name = pName(move.playerId);
     const color = pColor(move.playerId);
 
     // ─── Poker Moves ───
     if (gameState.gameType === GAME_TYPES.POKER) {
+      if (data.type === "seed_commit") {
+        entries.push({
+          id: `move-${moveIdx}`,
+          type: "zk",
+          icon: "\u{1F3B2}",
+          color,
+          label: `${name} committed seed`,
+          detail: "Provable randomness",
+          timestamp: move.timestamp,
+        });
+        continue;
+      }
+      if (data.type === "seed_reveal") {
+        entries.push({
+          id: `move-${moveIdx}`,
+          type: "move",
+          icon: "\u{1F331}",
+          color,
+          label: `${name} revealed seed`,
+          detail: "Combining entropy",
+          timestamp: move.timestamp,
+        });
+        continue;
+      }
       if (data.type === "commit") {
         entries.push({
-          id: `move-${move.moveNumber}`,
+          id: `move-${moveIdx}`,
           type: "zk",
           icon: "\u{1F512}",
           color,
@@ -99,19 +124,19 @@ function buildLogEntries(
           raise: "\u{1F4B5}",
         };
         entries.push({
-          id: `move-${move.moveNumber}`,
+          id: `move-${moveIdx}`,
           type: "move",
           icon: icons[action] ?? "\u{1F3B0}",
           color,
           label: `${name} ${action}${action === "raise" ? "d" : action === "call" ? "ed" : action === "check" ? "ed" : "ed"}`,
-          detail: amount ? `${amount} chips` : undefined,
+          detail: amount ? `${amount} XLM` : undefined,
           timestamp: move.timestamp,
         });
         continue;
       }
       if (data.type === "reveal") {
         entries.push({
-          id: `move-${move.moveNumber}`,
+          id: `move-${moveIdx}`,
           type: "move",
           icon: "\u{1F0CF}",
           color,
@@ -125,7 +150,7 @@ function buildLogEntries(
     // ─── RPS Moves ───
     if (data.type === "commit") {
       entries.push({
-        id: `move-${move.moveNumber}`,
+        id: `move-${moveIdx}`,
         type: "zk",
         icon: "\u{1F512}",
         color,
@@ -136,7 +161,7 @@ function buildLogEntries(
     } else if (data.type === "reveal") {
       const choice = data.choice as RPSChoice;
       entries.push({
-        id: `move-${move.moveNumber}`,
+        id: `move-${moveIdx}`,
         type: "move",
         icon: RPS_EMOJI[choice] ?? "?",
         color,
@@ -171,7 +196,7 @@ function buildLogEntries(
     // ─── Battleship Moves ───
     else if (data.type === "setup") {
       entries.push({
-        id: `move-${move.moveNumber}`,
+        id: `move-${moveIdx}`,
         type: "zk",
         icon: "\u{1F6A2}",
         color,
@@ -193,7 +218,7 @@ function buildLogEntries(
       const isMiss = cellState === "miss";
 
       entries.push({
-        id: `move-${move.moveNumber}`,
+        id: `move-${moveIdx}`,
         type: "move",
         icon: isHit ? "\u{1F4A5}" : isMiss ? "\u{1F30A}" : "\u{1F3AF}",
         color,
@@ -211,7 +236,7 @@ function buildLogEntries(
       const symbol = playerIdx === 0 ? "X" : "O";
 
       entries.push({
-        id: `move-${move.moveNumber}`,
+        id: `move-${moveIdx}`,
         type: "move",
         icon: symbol,
         color,

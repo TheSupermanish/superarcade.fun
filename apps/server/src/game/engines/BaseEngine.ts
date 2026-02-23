@@ -6,7 +6,7 @@ export abstract class BaseEngine {
   abstract readonly maxPlayers: number;
   abstract readonly turnTimeLimit: number;
 
-  abstract createInitialState(players: Player[], roomId: string): GameState;
+  abstract createInitialState(players: Player[], roomId: string, wagerAmount?: number): GameState;
   abstract validateMove(state: GameState, playerId: string, move: Move): string | null;
   abstract applyMove(state: GameState, playerId: string, move: Move): GameState;
   abstract checkWinner(state: GameState): string | null;

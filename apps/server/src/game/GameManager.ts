@@ -6,23 +6,66 @@ import { getEngine } from './engines';
 import type { BaseEngine } from './engines/BaseEngine';
 import { RPSEngine } from './engines/RPSEngine';
 import { PokerEngine } from './engines/PokerEngine';
-import { callStartGame, callEndGame, callSubmitCommitment, checkAllowance, type StellarCallResult, type GameOutcome } from '../blockchain/stellar';
-import { STROOPS_PER_XLM } from '@moltiply/shared';
+import { callStartGame, callEndGame, callEmergencyRefund, callSubmitCommitment, queryXlmBalance, checkAllowance, type StellarCallResult, type GameOutcome } from '../blockchain/stellar';
+import { STROOPS_PER_XLM, WAGER_CONFIG } from '@moltiply/shared';
 import type { BalanceService } from '../services/BalanceService';
 import { GameResultModel } from '../db/models/GameResult';
 import { PlayerProfileModel } from '../db/models/PlayerProfile';
+import { isDevWallet } from '../services/DevWalletService';
 
 export class GameManager {
   private rooms: Map<string, Room> = new Map();
   private turnTimers: Map<string, NodeJS.Timeout> = new Map();
   private stellarSessionCounter: number = Math.floor(Math.random() * 100000);
   private roomStellarSessions: Map<string, number> = new Map();
-  private stellarStartPromises: Map<string, Promise<StellarCallResult>> = new Map();
+  /** Per-room lock to prevent concurrent join race conditions */
+  private roomJoinLocks: Map<string, Promise<Room>> = new Map();
+  /** Rooms currently settling (prevents timer from firing during settlement) */
+  private settlingRooms: Set<string> = new Set();
+  /** Maps clientId (stable UUID) → current player.id (walletAddress or clientId).
+   *  Used for disconnect cleanup when wallet changes cause identity switches. */
+  private clientPlayerMap: Map<string, string> = new Map();
+  /** Listeners notified after every game state change (used by AutoMatchmaker). */
+  private stateChangeListeners: ((room: Room) => void)[] = [];
+  /** Listeners notified when a game ends (used by AutoMatchmaker for cleanup). */
+  private gameEndListeners: ((roomId: string) => void)[] = [];
+  /** Per-room collected ZK proof data for persistence in GameResult. */
+  private roomZkProofs: Map<string, { playerId: string; circuitId: string; commitmentHash: string; txHash: string }[]> = new Map();
+  /** Per-room pending ZK proof submission promises (awaited before DB persist). */
+  private roomZkPending: Map<string, Promise<void>[]> = new Map();
+  /** Per-room start_game tx hash for persistence in GameResult. */
+  private roomStartTxHashes: Map<string, string> = new Map();
 
   constructor(
     private io: SocketIOServer,
     private balanceService: BalanceService
   ) {}
+
+  /** Register a callback for game state changes (e.g., bot move scheduling). */
+  onStateChange(listener: (room: Room) => void): void {
+    this.stateChangeListeners.push(listener);
+  }
+
+  /** Register a callback for game end events (e.g., bot cleanup). */
+  onGameEnd(listener: (roomId: string) => void): void {
+    this.gameEndListeners.push(listener);
+  }
+
+  private notifyStateChange(room: Room): void {
+    for (const listener of this.stateChangeListeners) {
+      try { listener(room); } catch (err) {
+        console.error('[GameManager] stateChange listener error:', err);
+      }
+    }
+  }
+
+  private notifyGameEnd(roomId: string): void {
+    for (const listener of this.gameEndListeners) {
+      try { listener(roomId); } catch (err) {
+        console.error('[GameManager] gameEnd listener error:', err);
+      }
+    }
+  }
 
   async createRoom(gameType: string, creator: Player, wagerAmount: string = '0'): Promise<Room> {
     // One game at a time: check if player is already in a room
@@ -38,11 +81,17 @@ export class GameManager {
     const engine = getEngine(gameType);
     const wager = parseInt(wagerAmount, 10) || 0;
 
-    // Validate balance if wager > 0
+    // Enforce minimum wager
+    if (wager < WAGER_CONFIG.MIN_WAGER) {
+      throw new Error(`Minimum wager is ${WAGER_CONFIG.MIN_WAGER} XLM`);
+    }
+
+    // Validate on-chain balance if wager > 0
     if (wager > 0) {
-      const balance = await this.balanceService.getBalance(creator.id);
-      if (balance < wager) {
-        throw new Error(`Insufficient balance. You have ${balance} XLM but need ${wager} XLM`);
+      if (!creator.address) throw new Error('Wallet required for wagered games');
+      const xlmBalance = await queryXlmBalance(creator.address);
+      if (xlmBalance < wager) {
+        throw new Error(`Insufficient XLM. Have ${xlmBalance.toFixed(2)}, need ${wager}`);
       }
     }
 
@@ -64,11 +113,40 @@ export class GameManager {
   }
 
   async joinRoom(roomId: string, player: Player): Promise<Room> {
+    // Serialize joins per room to prevent race conditions (double-click, reconnect storms)
+    const existing = this.roomJoinLocks.get(roomId);
+    const joinPromise = (existing ?? Promise.resolve({} as Room)).then(
+      () => this._joinRoomInner(roomId, player),
+      () => this._joinRoomInner(roomId, player), // proceed even if previous join errored
+    );
+    this.roomJoinLocks.set(roomId, joinPromise);
+    try {
+      return await joinPromise;
+    } finally {
+      // Clean up lock if it's still ours
+      if (this.roomJoinLocks.get(roomId) === joinPromise) {
+        this.roomJoinLocks.delete(roomId);
+      }
+    }
+  }
+
+  private async _joinRoomInner(roomId: string, player: Player): Promise<Room> {
     const room = this.rooms.get(roomId);
     if (!room) throw new Error('Room not found');
 
     // Idempotent: if player is already in the room, just return it
     if (room.players.some(p => p.id === player.id)) return room;
+
+    // Reconnect by wallet address: player might have a new socket/ID but same wallet
+    if (room.status !== 'waiting' && player.address) {
+      const existing = room.players.find(p => p.address === player.address);
+      if (existing) {
+        // Update identity to match the new socket
+        existing.id = player.id;
+        existing.displayName = player.displayName;
+        return room;
+      }
+    }
 
     // One game at a time: check if player is already in another room
     const existingRoom = this.findPlayerActiveRoom(player.id);
@@ -83,13 +161,19 @@ export class GameManager {
     if (room.status !== 'waiting') throw new Error('Room is not accepting players');
     if (room.players.length >= room.maxPlayers) throw new Error('Room is full');
 
+    // Prevent same wallet address from being both players (e.g., two tabs with same wallet)
+    if (player.address && room.players.some(p => p.address === player.address)) {
+      throw new Error('This wallet is already in the room. Use a different wallet to join as opponent.');
+    }
+
     const wager = parseInt(room.wagerAmount, 10) || 0;
 
-    // Validate balance if wager > 0
+    // Validate on-chain balance if wager > 0
     if (wager > 0) {
-      const balance = await this.balanceService.getBalance(player.id);
-      if (balance < wager) {
-        throw new Error(`Insufficient balance. You have ${balance} XLM but need ${wager} XLM`);
+      if (!player.address) throw new Error('Wallet required for wagered games');
+      const xlmBalance = await queryXlmBalance(player.address);
+      if (xlmBalance < wager) {
+        throw new Error(`Insufficient XLM. Have ${xlmBalance.toFixed(2)}, need ${wager}`);
       }
     }
 
@@ -98,7 +182,19 @@ export class GameManager {
     // Start the game if we have enough players
     const engine = getEngine(room.gameType);
     if (room.players.length >= engine.minPlayers) {
-      await this.startGame(room, engine);
+      try {
+        await this.startGame(room, engine);
+      } catch (err) {
+        // Rollback: remove the player that was just added so the room stays joinable
+        room.players = room.players.filter(p => p.id !== player.id);
+        // Reset room status if startGame partially completed (e.g., escrow succeeded but init failed)
+        // startGame mutates room.status to 'active' before createInitialState, so it may be 'active' here
+        if ((room.status as string) === 'active') {
+          room.status = 'waiting';
+          room.gameState = undefined;
+        }
+        throw err;
+      }
     }
 
     this.broadcastLobby();
@@ -134,6 +230,7 @@ export class GameManager {
     if (room.status === 'waiting') {
       room.players = room.players.filter(p => p.id !== playerId);
       if (room.players.length === 0) {
+        console.log(`[GameManager] Deleting empty room ${roomId} (last player ${playerId} left)`);
         this.rooms.delete(roomId);
       }
     } else if (room.status === 'active') {
@@ -176,9 +273,17 @@ export class GameManager {
       }
     }
 
-    // Poker reveal: verify commitment hash matches before applying
+    // Poker seed_reveal: verify seed matches commitment before applying
     if (engine instanceof PokerEngine) {
-      const pokerData = moveData as { type: string; card1?: number; card2?: number; salt?: string };
+      const pokerData = moveData as { type: string; seed?: string; card1?: number; card2?: number; salt?: string };
+      if (pokerData.type === 'seed_reveal') {
+        const pokerState = room.gameState.state as { seedCommitments?: Record<string, string> };
+        const commitment = pokerState.seedCommitments?.[playerId];
+        if (!commitment) throw new Error('No seed commitment found');
+        const valid = await engine.verifySeedReveal(commitment, pokerData.seed!);
+        if (!valid) throw new Error('Seed reveal does not match commitment');
+      }
+      // Poker reveal: verify commitment hash matches before applying
       if (pokerData.type === 'reveal') {
         const pokerState = room.gameState.state as { players: Record<string, { commitmentHash: string }> };
         const commitmentHash = pokerState.players[playerId].commitmentHash;
@@ -192,7 +297,36 @@ export class GameManager {
       }
     }
 
+    // Re-check after async verification: timer may have fired during await,
+    // or another move may have advanced the game state (e.g., round resolved)
+    if (room.status !== 'active' || room.gameState.status !== 'active') {
+      throw new Error('Game ended while verifying move');
+    }
+
+    // Re-validate move against current state (state may have changed during async gap)
+    const revalidateError = engine.validateMove(room.gameState, playerId, move);
+    if (revalidateError) {
+      throw new Error(revalidateError);
+    }
+
     room.gameState = engine.applyMove(room.gameState, playerId, move);
+
+    // After both seeds revealed, deal cards from the deterministic shuffle
+    if (engine instanceof PokerEngine) {
+      const pokerState = room.gameState.state as {
+        phase: string;
+        seedsRevealed?: Record<string, string>;
+        deck: number[];
+      };
+      if (
+        pokerState.phase === 'deal' &&
+        pokerState.deck.length === 0 &&
+        pokerState.seedsRevealed &&
+        Object.keys(pokerState.seedsRevealed).length >= 2
+      ) {
+        room.gameState = await engine.dealFromSeeds(room.gameState as GameState<any>);
+      }
+    }
 
     // Fire-and-forget: submit ZK commitment + proof to Soroban for on-chain verification
     this.submitProofOnChain(room, playerId, moveData);
@@ -201,6 +335,9 @@ export class GameManager {
 
     if (room.gameState.status === 'finished') {
       room.status = 'finished';
+      // Broadcast the finished game state immediately so clients can show the
+      // winner while settlement happens in the background
+      this.broadcastGameState(room, engine);
       await this.broadcastGameEnd(room);
     } else {
       this.startTurnTimer(room, engine);
@@ -221,6 +358,9 @@ export class GameManager {
       room.gameState.winner = winner.id;
       room.status = 'finished';
       this.clearTurnTimer(roomId);
+      // Broadcast finished state immediately so clients show result during settlement
+      const engine = getEngine(room.gameType);
+      this.broadcastGameState(room, engine);
       // Fire-and-forget async settlement
       this.broadcastGameEnd(room).catch(err => {
         console.error('[GameManager] forfeit broadcastGameEnd error:', err);
@@ -276,11 +416,11 @@ export class GameManager {
     const data = moveData as Record<string, unknown>;
     const moveType = data?.type as string | undefined;
 
-    // Only submit for commit (RPS) and setup (Battleship) moves that have proofs
-    if (moveType !== 'commit' && moveType !== 'setup') return;
+    // Only submit for commit (RPS/Poker), setup (Battleship), and seed_commit (Poker seed) moves that have proofs
+    if (moveType !== 'commit' && moveType !== 'setup' && moveType !== 'seed_commit') return;
 
     const proofStr = data.proof as string | undefined;
-    const commitmentHash = data.commitmentHash as string | undefined;
+    const commitmentHash = (moveType === 'seed_commit' ? data.seedCommitment : data.commitmentHash) as string | undefined;
     if (!proofStr || !commitmentHash) return;
 
     const player = room.players.find(p => p.id === playerId);
@@ -291,27 +431,35 @@ export class GameManager {
 
     // Determine circuit ID based on move type and game type
     let circuitId: string;
-    if (moveType === 'commit') {
+    if (moveType === 'seed_commit') {
+      circuitId = 'seed';
+    } else if (moveType === 'commit') {
       circuitId = room.gameType === 'poker' ? 'hand' : 'choice';
     } else {
       circuitId = 'board';
     }
 
     // Build public inputs array
-    // choice_commitment: [commitment]
+    // choice_commitment / hand_commitment / seed_commitment: [commitment]
     // board_commitment: [commitment, totalShipCells]
-    const publicInputs = moveType === 'commit'
-      ? [commitmentHash]
-      : [commitmentHash, '6']; // totalShipCells = 6 (from BATTLESHIP_CONFIG)
+    const publicInputs = moveType === 'setup'
+      ? [commitmentHash, '6'] // totalShipCells = 6 (from BATTLESHIP_CONFIG)
+      : [commitmentHash];
 
     try {
       const proof = JSON.parse(proofStr);
       // Skip if the proof is not a valid Groth16 proof object
       if (!proof || typeof proof !== 'object' || !proof.pi_a) return;
-      callSubmitCommitment(sessionId, player.address, commitmentHash, proof, circuitId, publicInputs)
+      const proofPromise = callSubmitCommitment(sessionId, player.address, commitmentHash, proof, circuitId, publicInputs)
         .then(result => {
           if (result.success) {
             console.log(`[Stellar] ZK proof verified on-chain: ${circuitId} (tx: ${result.txHash})`);
+            // Persist ZK proof data for GameResult
+            if (result.txHash) {
+              const proofs = this.roomZkProofs.get(room.id) ?? [];
+              proofs.push({ playerId: player.id, circuitId, commitmentHash, txHash: result.txHash });
+              this.roomZkProofs.set(room.id, proofs);
+            }
             // Emit on-chain verification event to all players in the room
             for (const p of room.players) {
               this.io.to(p.id).emit(SERVER_EVENTS.ZK_VERIFIED_ONCHAIN, {
@@ -330,6 +478,10 @@ export class GameManager {
         .catch(err => {
           console.error('[Stellar] submit_commitment failed:', err);
         });
+      // Track the promise so broadcastGameEnd can await it before persisting
+      const pending = this.roomZkPending.get(room.id) ?? [];
+      pending.push(proofPromise);
+      this.roomZkPending.set(room.id, pending);
     } catch {
       // Invalid proof JSON — skip on-chain submission
     }
@@ -338,30 +490,92 @@ export class GameManager {
   private async startGame(room: Room, engine: BaseEngine): Promise<void> {
     const wager = parseInt(room.wagerAmount, 10) || 0;
 
-    // Deduct wagers from all players atomically
-    if (wager > 0) {
-      const deducted: string[] = [];
+    const p1Address = room.players[0]?.address;
+    const p2Address = room.players[1]?.address;
+
+    // Blocking on-chain escrow for wagered games
+    if (wager > 0 && p1Address && p2Address) {
+      const wagerStroops = wager * STROOPS_PER_XLM;
+
+      // Pre-flight: check each player's allowance before calling the contract
+      // This gives specific error messages (which wallet needs approval)
       for (const player of room.players) {
-        const ok = await this.balanceService.deductWager(player.id, wager, room.id);
-        if (!ok) {
-          // Rollback already-deducted players
-          for (const pid of deducted) {
-            await this.balanceService.refundWager(pid, wager, room.id);
+        if (!player.address) continue;
+        try {
+          const allowance = await checkAllowance(player.address);
+          if (allowance < wagerStroops) {
+            const shortAddr = `${player.address.slice(0, 4)}...${player.address.slice(-4)}`;
+            const isDevW = isDevWallet(player.address);
+            const errMsg = isDevW
+              ? `Dev wallet ${shortAddr} has insufficient allowance (${allowance}). Server pre-approval may have failed — check server logs.`
+              : `Wallet ${shortAddr} needs to approve XLM for the game contract. Click "Approve XLM" before playing.`;
+            this.emitEscrowFailed(room, errMsg);
+            throw new Error(errMsg);
           }
-          throw new Error(`Player ${player.displayName} has insufficient balance for wager`);
+        } catch (err) {
+          if (err instanceof Error && (err.message.includes('needs to approve') || err.message.includes('insufficient allowance'))) {
+            throw err; // Re-throw our own error
+          }
+          console.warn(`[GameManager] Allowance check failed for ${player.address}:`, err);
+          // Don't block on allowance check failure — let callStartGame handle it
         }
-        deducted.push(player.id);
       }
 
-      // Emit updated balances
-      for (const player of room.players) {
-        const balance = await this.balanceService.getBalance(player.id);
-        this.io.to(player.id).emit(SERVER_EVENTS.BALANCE_UPDATED, { balance });
+      // 1. Emit ESCROW_LOCKING to show spinner
+      this.emitToRoom(room, SERVER_EVENTS.ESCROW_LOCKING, {
+        message: 'Locking XLM escrow on Stellar...',
+      });
+
+      // 2. BLOCKING callStartGame — locks XLM on-chain
+      const sessionId = ++this.stellarSessionCounter;
+      this.roomStellarSessions.set(room.id, sessionId);
+      const startResult = await callStartGame(
+        sessionId, p1Address, p2Address, room.gameType, 100, 100, wagerStroops,
+      );
+
+      if (!startResult.success) {
+        this.roomStellarSessions.delete(room.id);
+        const errMsg = `Escrow lock failed: ${startResult.error}`;
+        this.emitEscrowFailed(room, errMsg);
+        throw new Error(errMsg);
       }
+
+      // 3. Success — notify with txHash
+      console.log(`[Stellar] Game escrow locked on-chain (tx: ${startResult.txHash})`);
+      if (startResult.txHash) {
+        this.roomStartTxHashes.set(room.id, startResult.txHash);
+      }
+      this.emitToRoom(room, SERVER_EVENTS.ESCROW_STARTED, {
+        txHash: startResult.txHash,
+        sessionId,
+      });
+    } else if (p1Address && p2Address) {
+      // Non-wagered game with wallets — still register on-chain (no escrow)
+      const sessionId = ++this.stellarSessionCounter;
+      this.roomStellarSessions.set(room.id, sessionId);
+      callStartGame(sessionId, p1Address, p2Address, room.gameType, 100, 100, 0)
+        .then(result => {
+          if (result.success && result.txHash) {
+            this.roomStartTxHashes.set(room.id, result.txHash);
+            this.emitToRoom(room, SERVER_EVENTS.ESCROW_STARTED, {
+              txHash: result.txHash,
+              sessionId,
+            });
+          }
+        })
+        .catch(err => {
+          console.error('[GameManager] Stellar start_game (no wager) failed:', err);
+        });
     }
 
+    // Guard: verify we still have enough players after async escrow
+    // (a player may have disconnected and been removed during the await)
+    if (room.players.length < engine.minPlayers) {
+      throw new Error('Not enough players to start (player disconnected during escrow)');
+    }
+
+    room.gameState = engine.createInitialState(room.players, room.id, wager);
     room.status = 'active';
-    room.gameState = engine.createInitialState(room.players, room.id);
 
     // Notify players
     for (const player of room.players) {
@@ -375,20 +589,17 @@ export class GameManager {
 
     this.startTurnTimer(room, engine);
 
-    // Register game on Stellar if both players have addresses
-    const p1Address = room.players[0]?.address;
-    const p2Address = room.players[1]?.address;
-    if (p1Address && p2Address) {
-      const sessionId = ++this.stellarSessionCounter;
-      this.roomStellarSessions.set(room.id, sessionId);
-      const wagerStroops = wager * STROOPS_PER_XLM;
-      const startPromise = callStartGame(
-        sessionId, p1Address, p2Address, room.gameType, 100, 100, wagerStroops,
-      );
-      startPromise.catch(err => {
-        console.error('[GameManager] Stellar start_game failed:', err);
-      });
-      this.stellarStartPromises.set(room.id, startPromise);
+    // Notify listeners (e.g., AutoMatchmaker for bot moves)
+    this.notifyStateChange(room);
+
+    // Emit on-chain balances after escrow lock
+    if (wager > 0) {
+      for (const player of room.players) {
+        if (player.address) {
+          const xlmBalance = await queryXlmBalance(player.address);
+          this.io.to(player.id).emit(SERVER_EVENTS.BALANCE_UPDATED, { balance: xlmBalance });
+        }
+      }
     }
   }
 
@@ -397,19 +608,24 @@ export class GameManager {
     const timeLimit = room.gameState?.turnTimeLimit ?? engine.turnTimeLimit;
     const timer = setTimeout(() => {
       (async () => {
-        if (room.gameState && room.status === 'active') {
-          const timedOutPlayer = room.gameState.currentTurn;
-          room.gameState = engine.handleTimeout(room.gameState, timedOutPlayer);
-          room.status = 'finished';
-
-          this.io.to(`spectate:${room.id}`).emit(SERVER_EVENTS.GAME_TIMEOUT, { playerId: timedOutPlayer });
-          for (const player of room.players) {
-            this.io.to(player.id).emit(SERVER_EVENTS.GAME_TIMEOUT, { playerId: timedOutPlayer });
-          }
-
-          await this.broadcastGameEnd(room);
-          this.broadcastLobby();
+        // Skip if game already ended or is settling (prevents race with async submitMove)
+        if (!room.gameState || room.status !== 'active' || this.settlingRooms.has(room.id)) {
+          return;
         }
+        const timedOutPlayer = room.gameState.currentTurn;
+        room.gameState = engine.handleTimeout(room.gameState, timedOutPlayer);
+        room.status = 'finished';
+
+        // Broadcast finished state immediately so clients show result during settlement
+        this.broadcastGameState(room, engine);
+
+        this.io.to(`spectate:${room.id}`).emit(SERVER_EVENTS.GAME_TIMEOUT, { playerId: timedOutPlayer });
+        for (const player of room.players) {
+          this.io.to(player.id).emit(SERVER_EVENTS.GAME_TIMEOUT, { playerId: timedOutPlayer });
+        }
+
+        await this.broadcastGameEnd(room);
+        this.broadcastLobby();
       })().catch(err => {
         console.error('[GameManager] Turn timer async error:', err);
       });
@@ -436,53 +652,135 @@ export class GameManager {
 
     const spectatorView = engine.getSpectatorView(room.gameState);
     this.io.to(`spectate:${room.id}`).emit(SERVER_EVENTS.GAME_STATE, spectatorView);
+
+    // Notify listeners (e.g., AutoMatchmaker for bot moves)
+    this.notifyStateChange(room);
   }
 
   private async broadcastGameEnd(room: Room): Promise<void> {
     if (!room.gameState) return;
 
+    // Prevent double settlement and stop timer from interfering
+    if (this.settlingRooms.has(room.id)) return;
+    this.settlingRooms.add(room.id);
+    this.clearTurnTimer(room.id);
+
     const wager = parseInt(room.wagerAmount, 10) || 0;
     const playerIds = room.players.map(p => p.id);
 
-    // Settle wagers
-    const payouts = await this.balanceService.settleGame(
-      room.id, wager, room.gameState.winner, playerIds
-    );
-
-    // Update stats in MongoDB
+    // Update stats in MongoDB (keep for leaderboard/profiles) — non-blocking
     for (const player of room.players) {
-      if (room.gameState.winner === 'draw') {
-        await this.balanceService.updateStats(player.id, 'draw');
-      } else if (room.gameState.winner === player.id) {
-        await this.balanceService.updateStats(player.id, 'win');
-      } else {
-        await this.balanceService.updateStats(player.id, 'loss');
+      try {
+        if (room.gameState.winner === 'draw') {
+          await this.balanceService.updateStats(player.id, 'draw');
+        } else if (room.gameState.winner === player.id) {
+          await this.balanceService.updateStats(player.id, 'win');
+        } else {
+          await this.balanceService.updateStats(player.id, 'loss');
+        }
+      } catch (err) {
+        console.error(`[GameManager] Failed to update stats for ${player.id}:`, err);
       }
     }
 
-    // Persist game result to MongoDB
+    // Determine outcome
+    let outcome: GameOutcome | null = null;
+    if (room.gameState.winner) {
+      if (room.gameState.winner === 'draw') {
+        outcome = 'draw';
+      } else if (room.gameState.winner === room.players[0]?.id) {
+        outcome = 'player1';
+      } else {
+        outcome = 'player2';
+      }
+    }
+
+    // On-chain settlement (wrapped in try/catch to ensure GAME_ENDED always fires)
+    const sessionId = this.roomStellarSessions.get(room.id);
+    let endGameTxHash: string | undefined;
+    let wasEmergencyRefund = false;
+
+    try {
+      if (wager > 0 && sessionId && outcome) {
+        // Blocking on-chain settlement for wagered games
+        this.emitToRoom(room, SERVER_EVENTS.ESCROW_SETTLING, {
+          message: 'Settling payout on Stellar...',
+        });
+
+        const endResult = await callEndGame(sessionId, outcome);
+        if (endResult.success && endResult.txHash) {
+          endGameTxHash = endResult.txHash;
+          console.log(`[Stellar] Game settled on-chain (tx: ${endResult.txHash})`);
+          this.emitToRoom(room, SERVER_EVENTS.ESCROW_SETTLED, {
+            txHash: endResult.txHash,
+            outcome,
+          });
+        } else {
+          // Fallback: emergency refund
+          console.error(`[Stellar] end_game failed: ${endResult.error}. Attempting emergency_refund...`);
+          const refundResult = await callEmergencyRefund(sessionId);
+          if (refundResult.success) {
+            wasEmergencyRefund = true;
+            endGameTxHash = refundResult.txHash;
+            console.log(`[Stellar] Emergency refund succeeded (tx: ${refundResult.txHash})`);
+            this.emitToRoom(room, SERVER_EVENTS.ESCROW_SETTLED, {
+              txHash: refundResult.txHash,
+              outcome: 'refund',
+            });
+          } else {
+            console.error(`[Stellar] CRITICAL: emergency_refund also failed: ${refundResult.error}`);
+            this.emitEscrowFailed(room, 'Settlement failed. Funds may need manual recovery.');
+          }
+        }
+      } else if (sessionId && outcome) {
+        // Non-wagered game with Stellar session — fire-and-forget end_game
+        callEndGame(sessionId, outcome)
+          .then(result => {
+            if (result.success && result.txHash) {
+              this.emitToRoom(room, SERVER_EVENTS.ESCROW_SETTLED, {
+                txHash: result.txHash,
+                outcome,
+              });
+            }
+          })
+          .catch(err => {
+            console.error('[GameManager] Stellar end_game (no wager) failed:', err);
+          });
+      }
+    } catch (err) {
+      console.error('[GameManager] Stellar settlement error (game will still end):', err);
+    }
+
+    this.roomStellarSessions.delete(room.id);
+
+    // Build payouts based on actual on-chain result
     const potSize = wager * playerIds.length;
-    const platformFee = payouts.find(p => p.type === 'fee')?.amount ?? 0;
-    const stellarSessionId = this.roomStellarSessions.get(room.id);
-    const duration = Date.now() - room.createdAt;
+    const payouts: { playerId: string; amount: number; type: 'win' | 'refund' | 'fee' }[] = [];
 
-    GameResultModel.create({
-      roomId: room.id,
-      gameType: room.gameType,
-      players: room.players.map(p => ({ playerId: p.id, displayName: p.displayName, playerType: p.type })),
-      winner: room.gameState.winner,
-      wagerAmount: wager,
-      potSize,
-      platformFee,
-      payouts,
-      moveCount: room.gameState.moveHistory.length,
-      stellarSessionId,
-      duration,
-    }).catch(err => {
-      console.error('[GameManager] Failed to persist GameResult:', err);
-    });
+    if (wager > 0) {
+      if (wasEmergencyRefund) {
+        // Emergency refund: both players get their wager back
+        for (const pid of playerIds) {
+          payouts.push({ playerId: pid, amount: wager, type: 'refund' });
+        }
+      } else {
+        const isDraw = !room.gameState.winner || room.gameState.winner === 'draw';
+        if (isDraw) {
+          for (const pid of playerIds) {
+            payouts.push({ playerId: pid, amount: wager, type: 'refund' });
+          }
+        } else {
+          const platformFee = Math.floor(potSize * WAGER_CONFIG.PLATFORM_FEE_RATE);
+          const winnerPayout = potSize - platformFee;
+          payouts.push({ playerId: room.gameState.winner!, amount: winnerPayout, type: 'win' });
+          if (platformFee > 0) {
+            payouts.push({ playerId: 'platform', amount: platformFee, type: 'fee' });
+          }
+        }
+      }
+    }
 
-    // Emit game ended + updated balances
+    // Emit game ended FIRST (don't delay the client notification)
     const payload = {
       winner: room.gameState.winner,
       gameState: room.gameState,
@@ -492,58 +790,97 @@ export class GameManager {
 
     for (const player of room.players) {
       this.io.to(player.id).emit(SERVER_EVENTS.GAME_ENDED, payload);
-      const balance = await this.balanceService.getBalance(player.id);
-      this.io.to(player.id).emit(SERVER_EVENTS.BALANCE_UPDATED, { balance });
     }
     this.io.to(`spectate:${room.id}`).emit(SERVER_EVENTS.GAME_ENDED, payload);
 
+    // Persist game result to MongoDB — await all pending ZK proof submissions first
+    const platformFee = payouts.find(p => p.type === 'fee')?.amount ?? 0;
+    const startGameTxHash = this.roomStartTxHashes.get(room.id);
+    const duration = Date.now() - room.createdAt;
+    const playerAddresses = room.players
+      .filter(p => p.address)
+      .map(p => ({ playerId: p.id, address: p.address! }));
+    const roomIdForPersist = room.id;
+
+    // Wait for all pending ZK proof submissions to complete (up to 30s timeout)
+    const pendingProofs = this.roomZkPending.get(roomIdForPersist) ?? [];
+    if (pendingProofs.length > 0) {
+      console.log(`[GameManager] Waiting for ${pendingProofs.length} pending ZK proof(s) before persisting...`);
+      await Promise.race([
+        Promise.allSettled(pendingProofs),
+        new Promise(resolve => setTimeout(resolve, 30_000)),
+      ]);
+    }
+
+    const zkProofs = this.roomZkProofs.get(roomIdForPersist) ?? [];
+    console.log(`[GameManager] Persisting GameResult for ${roomIdForPersist} with ${zkProofs.length} ZK proof(s)`);
+    GameResultModel.create({
+      roomId: roomIdForPersist,
+      gameType: room.gameType,
+      players: room.players.map(p => ({ playerId: p.id, displayName: p.displayName, playerType: p.type })),
+      winner: room.gameState?.winner ?? null,
+      wagerAmount: wager,
+      potSize,
+      platformFee,
+      payouts,
+      moveCount: room.gameState?.moveHistory.length ?? 0,
+      stellarSessionId: sessionId,
+      startGameTxHash,
+      endGameTxHash,
+      duration,
+      zkProofs,
+      playerAddresses,
+    }).catch(err => {
+      console.error('[GameManager] Failed to persist GameResult:', err);
+    });
+    // Cleanup maps
+    this.roomZkProofs.delete(roomIdForPersist);
+    this.roomZkPending.delete(roomIdForPersist);
+    this.roomStartTxHashes.delete(roomIdForPersist);
+
+    // Query on-chain balance and emit updates (non-blocking)
+    for (const player of room.players) {
+      if (player.address) {
+        queryXlmBalance(player.address)
+          .then(xlmBalance => {
+            this.io.to(player.id).emit(SERVER_EVENTS.BALANCE_UPDATED, { balance: xlmBalance });
+          })
+          .catch(err => {
+            console.error(`[GameManager] Failed to query balance for ${player.id}:`, err);
+          });
+      }
+    }
+
+    this.settlingRooms.delete(room.id);
+
+    // Notify listeners (e.g., AutoMatchmaker for bot cleanup)
+    this.notifyGameEnd(room.id);
+
     // Schedule room cleanup after 5 minutes
     this.scheduleRoomCleanup(room.id);
-
-    // Report game result to Stellar — wait for start_game to confirm first
-    const sessionId = this.roomStellarSessions.get(room.id);
-    const startPromise = this.stellarStartPromises.get(room.id);
-    this.roomStellarSessions.delete(room.id);
-    this.stellarStartPromises.delete(room.id);
-
-    if (sessionId && startPromise && room.gameState.winner) {
-      let outcome: GameOutcome;
-      if (room.gameState.winner === 'draw') {
-        outcome = 'draw';
-      } else if (room.gameState.winner === room.players[0]?.id) {
-        outcome = 'player1';
-      } else {
-        outcome = 'player2';
-      }
-
-      startPromise
-        .then(startResult => {
-          if (!startResult.success) {
-            console.log('[GameManager] Skipping end_game: start_game did not succeed');
-            return;
-          }
-          return callEndGame(sessionId, outcome);
-        })
-        .then(endResult => {
-          if (endResult?.success && endResult.txHash) {
-            // Emit escrow settled event
-            for (const player of room.players) {
-              this.io.to(player.id).emit(SERVER_EVENTS.ESCROW_SETTLED, {
-                txHash: endResult.txHash,
-                outcome,
-              });
-            }
-            this.io.to(`spectate:${room.id}`).emit(SERVER_EVENTS.ESCROW_SETTLED, {
-              txHash: endResult.txHash,
-              outcome,
-            });
-          }
-        })
-        .catch(err => {
-          console.error('[GameManager] Stellar end_game failed:', err);
-        });
-    }
   }
+
+  /**
+   * Register a clientId → playerId mapping. Returns the previous playerId
+   * if the identity changed (e.g., wallet switch), or null if unchanged.
+   */
+  trackClientIdentity(clientId: string, playerId: string): string | null {
+    const previous = this.clientPlayerMap.get(clientId);
+    this.clientPlayerMap.set(clientId, playerId);
+    if (previous && previous !== playerId) {
+      return previous;
+    }
+    return null;
+  }
+
+  /**
+   * Get the current playerId for a given clientId.
+   * Used by disconnect handler to check if the user reconnected with a different wallet.
+   */
+  getCurrentPlayerId(clientId: string): string | undefined {
+    return this.clientPlayerMap.get(clientId);
+  }
+
 
   /**
    * Find the first waiting or active room a player is in.
@@ -583,7 +920,19 @@ export class GameManager {
     }, 5 * 60 * 1000); // 5 minutes
   }
 
-  private broadcastLobby(): void {
+  private emitToRoom(room: Room, event: string, data: unknown): void {
+    for (const player of room.players) {
+      this.io.to(player.id).emit(event, data);
+    }
+    this.io.to(`spectate:${room.id}`).emit(event, data);
+  }
+
+  private emitEscrowFailed(room: Room, message: string): void {
+    console.error(`[GameManager] Escrow failed for room ${room.id}: ${message}`);
+    this.emitToRoom(room, SERVER_EVENTS.ESCROW_FAILED, { message });
+  }
+
+  broadcastLobby(): void {
     const rooms = this.getActiveRooms().map(r => ({
       id: r.id,
       gameType: r.gameType,

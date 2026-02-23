@@ -3,7 +3,7 @@
  */
 import type { GameState, TicTacToeState, RPSState, RPSChoice, BattleshipState, PokerState, PokerBetAction } from '@moltiply/shared';
 import { computeCommitment, randomSalt } from './RPSCommitment';
-import { computeHandCommitment, randomSalt as pokerRandomSalt } from './PokerCommitment';
+import { computeHandCommitment, computeSeedCommitment, randomSalt as pokerRandomSalt } from './PokerCommitment';
 
 export type MoveData = unknown;
 
@@ -115,13 +115,19 @@ export function getBattleshipSetup(): MoveData {
 // ── Poker helpers ──
 
 /**
+ * Stores pending poker seed so reveal can use the same seed.
+ * Keyed by roomId.
+ */
+const pendingPokerSeeds = new Map<string, string>();
+
+/**
  * Stores pending poker commitment so reveal can use the same cards/salt.
  * Keyed by roomId.
  */
 const pendingPokerCommitments = new Map<string, { card1: number; card2: number; salt: string }>();
 
 /**
- * Handle poker commit and reveal moves. Returns null for betting (let LLM handle).
+ * Handle poker seed, commit, reveal, and bet moves. Returns null when no action needed.
  */
 export async function getPokerMove(
   state: PokerState,
@@ -131,6 +137,27 @@ export async function getPokerMove(
 ): Promise<MoveData> {
   const myState = state.players[myId];
   if (!myState) return null;
+
+  // Seeding phase: generate random seed, compute Poseidon commitment
+  if (state.phase === 'seeding' && !state.seedCommitments?.[myId]) {
+    const seed = String(Math.floor(Math.random() * 1e15));
+    const seedCommitment = await computeSeedCommitment(seed);
+    pendingPokerSeeds.set(roomId, seed);
+    console.log(`[Poker] Committing seed (hash: ${seedCommitment.slice(0, 12)}...)`);
+    return { type: 'seed_commit', seedCommitment, proof: '0' };
+  }
+
+  // Revealing phase: reveal stored seed
+  if (state.phase === 'revealing' && !state.seedsRevealed?.[myId]) {
+    const seed = pendingPokerSeeds.get(roomId);
+    if (!seed) {
+      console.warn('[Poker] No pending seed found for reveal');
+      return null;
+    }
+    pendingPokerSeeds.delete(roomId);
+    console.log(`[Poker] Revealing seed`);
+    return { type: 'seed_reveal', seed };
+  }
 
   if (state.phase === 'deal' && !myState.committed) {
     const card1 = myState.holeCards[0];

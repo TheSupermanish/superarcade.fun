@@ -66,22 +66,24 @@ export function TicTacToeBoard({ roomId, spectator = false }: Props) {
 
   // Result message for the current player
   const resultMessage = () => {
+    if (spectator) {
+      if (gameState.winner === "draw") {
+        return <span className="text-neon-yellow text-2xl font-bold tracking-widest">DRAW!</span>;
+      }
+      const winner = gameState.players.find(p => p.id === gameState.winner);
+      const info = winner ? playerSymbols[winner.id] : null;
+      return (
+        <span className={`text-2xl font-bold tracking-widest ${info?.color}`}>
+          {winner?.displayName} WINS!
+        </span>
+      );
+    }
     if (gameState.winner === "draw") {
-      return <span className="text-neon-yellow text-2xl font-bold tracking-widest">DRAW</span>;
+      return <span className="text-neon-yellow text-2xl font-bold tracking-widest">DRAW!</span>;
     }
-    if (!spectator) {
-      return iWon
-        ? <span className="text-neon-green text-2xl font-bold tracking-widest animate-pulse">YOU WIN!</span>
-        : <span className="text-red-400 text-2xl font-bold tracking-widest">YOU LOSE</span>;
-    }
-    // Spectator view
-    const winner = gameState.players.find(p => p.id === gameState.winner);
-    const info = winner ? playerSymbols[winner.id] : null;
-    return (
-      <span className={`text-2xl font-bold tracking-widest ${info?.color}`}>
-        {info?.symbol} WINS!
-      </span>
-    );
+    return iWon
+      ? <span className="text-neon-green text-2xl font-bold tracking-widest animate-pulse">YOU WON!</span>
+      : <span className="text-red-400 text-2xl font-bold tracking-widest">YOU LOST</span>;
   };
 
   return (

@@ -24,3 +24,9 @@ export async function computeHandCommitment(card1: number, card2: number, salt: 
   const hash = poseidon([BigInt(card1), BigInt(card2), BigInt(salt)]);
   return poseidon.F.toObject(hash).toString();
 }
+
+export async function computeSeedCommitment(seed: string): Promise<string> {
+  const poseidon = await getPoseidon();
+  const hash = poseidon([BigInt(seed)]);
+  return poseidon.F.toObject(hash).toString();
+}

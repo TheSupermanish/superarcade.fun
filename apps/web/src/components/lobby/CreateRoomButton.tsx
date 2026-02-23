@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { useSocket } from "@/lib/socket";
 import { CLIENT_EVENTS, GAME_TYPES, WAGER_CONFIG, STROOPS_PER_XLM } from "@moltiply/shared";
 import type { Room } from "@moltiply/shared";
@@ -19,27 +19,12 @@ export function CreateRoomButton() {
   const socket = useSocket();
   const router = useRouter();
   const balance = usePlayerBalance((s) => s.balance);
-  const { address, isGuest, allowance, approving, approveEscrow, refreshAllowance } = useStellarWallet();
+  const { address, isGuest, allowance, approving, approveEscrow } = useStellarWallet();
   const [creating, setCreating] = useState(false);
   const [gameType, setGameType] = useState<string>(GAME_TYPES.BATTLESHIP);
-  const [wagerAmount, setWagerAmount] = useState(0);
+  const [wagerAmount, setWagerAmount] = useState(10);
 
-  // Refresh allowance when wallet connects
-  useEffect(() => {
-    if (address && !isGuest) {
-      refreshAllowance();
-    }
-  }, [address, isGuest, refreshAllowance]);
-
-  const needsApproval = wagerAmount > 0 && !isGuest && allowance < wagerAmount;
-
-  const handleApprove = async () => {
-    try {
-      await approveEscrow(wagerAmount * STROOPS_PER_XLM);
-    } catch {
-      // error is set in the store
-    }
-  };
+  const needsApproval = wagerAmount > 0 && !isGuest && address && allowance < wagerAmount;
 
   const createRoom = () => {
     if (!socket || creating) return;
@@ -55,6 +40,14 @@ export function CreateRoomButton() {
         }
       }
     );
+  };
+
+  const handleApprove = async () => {
+    try {
+      await approveEscrow(wagerAmount * STROOPS_PER_XLM);
+    } catch {
+      // error set in store
+    }
   };
 
   return (
@@ -81,7 +74,7 @@ export function CreateRoomButton() {
             value={preset}
             disabled={balance !== null && balance < preset}
           >
-            {preset === 0 ? "Free" : `${preset} XLM`}
+            {`${preset} XLM`}
           </option>
         ))}
       </select>
@@ -89,17 +82,18 @@ export function CreateRoomButton() {
         <button
           onClick={handleApprove}
           disabled={approving}
-          className="px-6 py-3 bg-yellow-500 text-arena-bg font-bold rounded-xl hover:shadow-[0_0_30px_rgba(234,179,8,0.4)] transition-all disabled:opacity-50 text-sm tracking-wider"
+          className="px-6 py-3 bg-yellow-500/80 text-arena-bg font-bold rounded-xl hover:shadow-[0_0_30px_rgba(234,179,8,0.4)] transition-all disabled:opacity-50 text-sm tracking-wider"
         >
           {approving ? "APPROVING..." : "APPROVE XLM"}
         </button>
       ) : (
         <button
           onClick={createRoom}
-          disabled={creating || (balance !== null && balance < wagerAmount)}
+          disabled={creating || (!address && wagerAmount > 0) || (balance !== null && balance < wagerAmount)}
+          title={!address && wagerAmount > 0 ? "Connect wallet to create wagered games" : undefined}
           className="px-6 py-3 bg-neon-green text-arena-bg font-bold rounded-xl hover:shadow-[0_0_30px_rgba(0,255,136,0.4)] transition-all disabled:opacity-50 text-sm tracking-wider"
         >
-          {creating ? "CREATING..." : "+ NEW GAME"}
+          {creating ? "CREATING..." : !address && wagerAmount > 0 ? "WALLET REQUIRED" : "+ NEW GAME"}
         </button>
       )}
     </div>

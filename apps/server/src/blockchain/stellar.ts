@@ -23,6 +23,18 @@ const XLM_SAC_CONTRACT_ID = process.env.XLM_SAC_CONTRACT_ID || STELLAR_XLM_SAC;
 
 export type GameOutcome = 'player1' | 'player2' | 'draw';
 
+/**
+ * Serialize access to the admin account to prevent sequence number collisions.
+ * Two concurrent `sendTransaction` calls with the same admin account will both
+ * fetch the same sequence number, causing one tx to be silently dropped.
+ */
+let adminTxQueue: Promise<unknown> = Promise.resolve();
+function withAdminLock<T>(fn: () => Promise<T>): Promise<T> {
+  const p = adminTxQueue.then(fn, fn);
+  adminTxQueue = p.catch(() => {}); // prevent unhandled rejection
+  return p;
+}
+
 export interface StellarCallResult {
   success: boolean;
   txHash?: string;
@@ -33,7 +45,7 @@ export interface StellarCallResult {
  * Wait for a transaction to be confirmed on-chain.
  * Returns 'SUCCESS', 'FAILED', or 'TIMEOUT'.
  */
-async function waitForTx(server: rpc.Server, txHash: string, maxAttempts = 15): Promise<string> {
+async function waitForTx(server: rpc.Server, txHash: string, maxAttempts = 45): Promise<string> {
   for (let i = 0; i < maxAttempts; i++) {
     await new Promise(r => setTimeout(r, 2000));
     try {
@@ -110,6 +122,114 @@ function commitmentToU256ScVal(commitmentDec: string): xdr.ScVal {
   }));
 }
 
+// ─── Balance & Utility Functions ────────────────────────────
+
+/**
+ * Query on-chain XLM balance for a Stellar address via Horizon.
+ * Returns XLM (not stroops).
+ */
+export async function queryXlmBalance(address: string): Promise<number> {
+  try {
+    const horizonUrl = 'https://horizon-testnet.stellar.org';
+    const res = await fetch(`${horizonUrl}/accounts/${address}`);
+    if (!res.ok) {
+      if (res.status === 404) return 0; // Account not funded
+      return 0;
+    }
+    const data = await res.json();
+    const nativeBalance = data.balances?.find((b: { asset_type: string }) => b.asset_type === 'native');
+    return nativeBalance ? parseFloat(nativeBalance.balance) : 0;
+  } catch (err) {
+    console.error('[Stellar] queryXlmBalance error:', err);
+    return 0;
+  }
+}
+
+/**
+ * Fund an account via Stellar testnet friendbot.
+ * Only works on testnet.
+ */
+export async function fundFromFriendbot(address: string): Promise<boolean> {
+  try {
+    const res = await fetch(`https://friendbot.stellar.org?addr=${encodeURIComponent(address)}`);
+    return res.ok;
+  } catch (err) {
+    console.error('[Stellar] fundFromFriendbot error:', err);
+    return false;
+  }
+}
+
+/**
+ * Approve the game contract to spend XLM on behalf of a dev wallet.
+ * Reuses buildAgentApprovalTx pattern — admin pays gas, dev key signs approve auth.
+ */
+export async function approveDevWallet(
+  devSecret: string,
+  amount: number = DEFAULT_APPROVAL_AMOUNT,
+): Promise<StellarCallResult> {
+  return buildAgentApprovalTx(devSecret, amount);
+}
+
+/**
+ * Call emergency_refund on the Moltiply Game contract.
+ * Safety net if end_game fails — refunds both players their escrowed XLM.
+ */
+export async function callEmergencyRefund(sessionId: number): Promise<StellarCallResult> {
+  if (!MOLTIPLY_GAME_CONTRACT_ID || !ADMIN_SECRET_KEY) {
+    console.log('[Stellar] Skipping emergency_refund: no contract ID or admin key configured');
+    return { success: false, error: 'Not configured' };
+  }
+
+  try {
+    const server = new rpc.Server(STELLAR_TESTNET.rpcUrl);
+    const adminKeypair = Keypair.fromSecret(ADMIN_SECRET_KEY);
+    const adminAccount = await server.getAccount(adminKeypair.publicKey());
+
+    const contract = new Contract(MOLTIPLY_GAME_CONTRACT_ID);
+    const tx = new TransactionBuilder(adminAccount, {
+      fee: '200000',
+      networkPassphrase: Networks.TESTNET,
+    })
+      .addOperation(
+        contract.call(
+          'emergency_refund',
+          nativeToScVal(sessionId, { type: 'u32' }),
+        )
+      )
+      .setTimeout(30)
+      .build();
+
+    const simulated = await server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(simulated)) {
+      console.error('[Stellar] emergency_refund simulation failed:', simulated);
+      return { success: false, error: 'Simulation failed' };
+    }
+
+    const prepared = rpc.assembleTransaction(tx, simulated).build();
+    prepared.sign(adminKeypair);
+
+    const sendResult = await server.sendTransaction(prepared);
+    const sendStatus = sendResult.status as string;
+    console.log(`[Stellar] emergency_refund tx sent: ${sendResult.hash} (status: ${sendStatus})`);
+
+    if (sendStatus === 'ERROR' || sendStatus === 'TRY_AGAIN_LATER') {
+      return { success: false, txHash: sendResult.hash, error: `Send ${sendStatus}` };
+    }
+
+    const status = await waitForTx(server, sendResult.hash);
+    if (status !== 'SUCCESS') {
+      console.error(`[Stellar] emergency_refund tx ${status}: ${sendResult.hash}`);
+      return { success: false, txHash: sendResult.hash, error: `Tx ${status}` };
+    }
+    console.log(`[Stellar] emergency_refund confirmed: ${sendResult.hash}`);
+
+    return { success: true, txHash: sendResult.hash };
+  } catch (err) {
+    console.error('[Stellar] emergency_refund error:', err);
+    return { success: false, error: String(err) };
+  }
+}
+
 // ─── Contract Calls ─────────────────────────────────────────
 
 /**
@@ -159,15 +279,22 @@ export async function callStartGame(
     // Simulate, then sign and send
     const simulated = await server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(simulated)) {
-      console.error('[Stellar] start_game simulation failed:', simulated);
-      return { success: false, error: 'Simulation failed' };
+      const simErr = simulated as rpc.Api.SimulateTransactionErrorResponse;
+      const errorDetail = simErr.error || JSON.stringify(simulated).slice(0, 500);
+      console.error('[Stellar] start_game simulation failed:', errorDetail);
+      return { success: false, error: `Simulation failed: ${errorDetail}` };
     }
 
     const prepared = rpc.assembleTransaction(tx, simulated).build();
     prepared.sign(adminKeypair);
 
     const sendResult = await server.sendTransaction(prepared);
-    console.log(`[Stellar] start_game tx sent: ${sendResult.hash} (wager: ${wagerAmount})`);
+    const sendStatus = sendResult.status as string;
+    console.log(`[Stellar] start_game tx sent: ${sendResult.hash} (wager: ${wagerAmount}, status: ${sendStatus})`);
+
+    if (sendStatus === 'ERROR' || sendStatus === 'TRY_AGAIN_LATER') {
+      return { success: false, txHash: sendResult.hash, error: `Send ${sendStatus}` };
+    }
 
     // Wait for confirmation so end_game can find the game on-chain
     const status = await waitForTx(server, sendResult.hash);
@@ -200,6 +327,7 @@ function outcomeToScVal(outcome: GameOutcome): xdr.ScVal {
 /**
  * Call end_game on the Moltiply Game contract.
  * Uses GameOutcome enum for on-chain payout distribution.
+ * Retries up to 3 times with fresh sequence numbers.
  */
 export async function callEndGame(
   sessionId: number,
@@ -210,51 +338,92 @@ export async function callEndGame(
     return { success: false, error: 'Not configured' };
   }
 
-  try {
-    const server = new rpc.Server(STELLAR_TESTNET.rpcUrl);
-    const adminKeypair = Keypair.fromSecret(ADMIN_SECRET_KEY);
-    const adminAccount = await server.getAccount(adminKeypair.publicKey());
+  const MAX_RETRIES = 3;
+  let lastError = '';
 
-    const contract = new Contract(MOLTIPLY_GAME_CONTRACT_ID);
-    const tx = new TransactionBuilder(adminAccount, {
-      fee: '200000',
-      networkPassphrase: Networks.TESTNET,
-    })
-      .addOperation(
-        contract.call(
-          'end_game',
-          nativeToScVal(sessionId, { type: 'u32' }),
-          outcomeToScVal(outcome),
+  for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+    try {
+      const server = new rpc.Server(STELLAR_TESTNET.rpcUrl);
+      const adminKeypair = Keypair.fromSecret(ADMIN_SECRET_KEY);
+      // Fresh account fetch each attempt (new sequence number)
+      const adminAccount = await server.getAccount(adminKeypair.publicKey());
+
+      const contract = new Contract(MOLTIPLY_GAME_CONTRACT_ID);
+      const tx = new TransactionBuilder(adminAccount, {
+        fee: '500000', // Higher fee for settlement tx
+        networkPassphrase: Networks.TESTNET,
+      })
+        .addOperation(
+          contract.call(
+            'end_game',
+            nativeToScVal(sessionId, { type: 'u32' }),
+            outcomeToScVal(outcome),
+          )
         )
-      )
-      .setTimeout(30)
-      .build();
+        .setTimeout(60)
+        .build();
 
-    const simulated = await server.simulateTransaction(tx);
-    if (rpc.Api.isSimulationError(simulated)) {
-      console.error('[Stellar] end_game simulation failed:', simulated);
-      return { success: false, error: 'Simulation failed' };
+      const simulated = await server.simulateTransaction(tx);
+      if (rpc.Api.isSimulationError(simulated)) {
+        const simErr = simulated as rpc.Api.SimulateTransactionErrorResponse;
+        const errorDetail = simErr.error || JSON.stringify(simulated).slice(0, 500);
+        console.error(`[Stellar] end_game simulation failed (attempt ${attempt}):`, errorDetail);
+        lastError = `Simulation failed: ${errorDetail}`;
+        continue; // retry
+      }
+
+      const prepared = rpc.assembleTransaction(tx, simulated).build();
+      prepared.sign(adminKeypair);
+
+      const sendResult = await server.sendTransaction(prepared);
+      const sendStatus = sendResult.status as string;
+      console.log(`[Stellar] end_game tx sent: ${sendResult.hash} (outcome: ${outcome}, status: ${sendStatus}, attempt: ${attempt})`);
+
+      // Check send status — fail fast if tx was rejected
+      if (sendStatus === 'ERROR') {
+        console.error(`[Stellar] end_game tx rejected by network (attempt ${attempt})`);
+        lastError = 'Transaction rejected by network';
+        // Wait briefly before retry (sequence number may need to settle)
+        await new Promise(r => setTimeout(r, 3000));
+        continue;
+      }
+      if (sendStatus === 'TRY_AGAIN_LATER') {
+        console.warn(`[Stellar] end_game network busy (attempt ${attempt}), retrying...`);
+        lastError = 'Network busy';
+        await new Promise(r => setTimeout(r, 5000));
+        continue;
+      }
+
+      // Wait for confirmation since it distributes real XLM for wagered games
+      const status = await waitForTx(server, sendResult.hash);
+      if (status === 'SUCCESS') {
+        console.log(`[Stellar] end_game confirmed: ${sendResult.hash}`);
+        return { success: true, txHash: sendResult.hash };
+      }
+
+      console.error(`[Stellar] end_game tx ${status}: ${sendResult.hash} (attempt ${attempt})`);
+      lastError = `Tx ${status}`;
+
+      if (status === 'FAILED') {
+        // Don't retry on explicit failure — contract logic rejected it
+        return { success: false, txHash: sendResult.hash, error: `Tx FAILED` };
+      }
+
+      // TIMEOUT — retry with fresh sequence
+      if (attempt < MAX_RETRIES) {
+        console.log(`[Stellar] end_game retrying (attempt ${attempt + 1})...`);
+        await new Promise(r => setTimeout(r, 2000));
+      }
+    } catch (err) {
+      console.error(`[Stellar] end_game error (attempt ${attempt}):`, err);
+      lastError = String(err);
+      if (attempt < MAX_RETRIES) {
+        await new Promise(r => setTimeout(r, 2000));
+      }
     }
-
-    const prepared = rpc.assembleTransaction(tx, simulated).build();
-    prepared.sign(adminKeypair);
-
-    const sendResult = await server.sendTransaction(prepared);
-    console.log(`[Stellar] end_game tx sent: ${sendResult.hash} (outcome: ${outcome})`);
-
-    // Wait for confirmation since it distributes real XLM for wagered games
-    const status = await waitForTx(server, sendResult.hash);
-    if (status !== 'SUCCESS') {
-      console.error(`[Stellar] end_game tx ${status}: ${sendResult.hash}`);
-      return { success: false, txHash: sendResult.hash, error: `Tx ${status}` };
-    }
-    console.log(`[Stellar] end_game confirmed: ${sendResult.hash}`);
-
-    return { success: true, txHash: sendResult.hash };
-  } catch (err) {
-    console.error('[Stellar] end_game error:', err);
-    return { success: false, error: String(err) };
   }
+
+  return { success: false, error: lastError || 'All retries exhausted' };
 }
 
 /**
@@ -282,6 +451,8 @@ export async function callSubmitCommitment(
     return { success: false, error: 'Not configured' };
   }
 
+  // Serialize with other admin txs to prevent sequence number collisions
+  return withAdminLock(async () => {
   try {
     const server = new rpc.Server(STELLAR_TESTNET.rpcUrl);
     const adminKeypair = Keypair.fromSecret(ADMIN_SECRET_KEY);
@@ -327,13 +498,29 @@ export async function callSubmitCommitment(
     prepared.sign(adminKeypair);
 
     const sendResult = await server.sendTransaction(prepared);
-    console.log(`[Stellar] submit_commitment tx sent: ${sendResult.hash} (${circuitId})`);
+    const sendStatus = sendResult.status as string;
+    console.log(`[Stellar] submit_commitment tx sent: ${sendResult.hash} (${circuitId}, status: ${sendStatus})`);
 
+    if (sendStatus === 'ERROR' || sendStatus === 'TRY_AGAIN_LATER') {
+      return { success: false, txHash: sendResult.hash, error: `Send ${sendStatus}` };
+    }
+
+    // Wait for confirmation — only report "verified on-chain" if tx actually landed.
+    // Without this, sequence number collisions (two commits from same admin account)
+    // cause one tx to be silently dropped while the client shows a dead txHash.
+    const status = await waitForTx(server, sendResult.hash);
+    if (status !== 'SUCCESS') {
+      console.error(`[Stellar] submit_commitment tx ${status}: ${sendResult.hash} (${circuitId})`);
+      return { success: false, txHash: sendResult.hash, error: `Tx ${status}` };
+    }
+
+    console.log(`[Stellar] submit_commitment confirmed: ${sendResult.hash} (${circuitId})`);
     return { success: true, txHash: sendResult.hash };
   } catch (err) {
     console.error('[Stellar] submit_commitment error:', err);
     return { success: false, error: String(err) };
   }
+  }); // end withAdminLock
 }
 
 // ─── Escrow Approval Functions ──────────────────────────────
@@ -448,28 +635,28 @@ export async function checkAllowance(playerAddress: string): Promise<number> {
 }
 
 /**
- * Build AND sign an approval transaction for an agent (bot).
- * Admin pays gas, agent secret key signs the approve auth.
+ * Build AND sign an approval transaction for an agent (bot) / dev wallet.
+ * Agent is the tx source so the envelope signature covers the Soroban auth.
  */
 export async function buildAgentApprovalTx(
   agentSecret: string,
   amount: number = DEFAULT_APPROVAL_AMOUNT,
 ): Promise<StellarCallResult> {
-  if (!MOLTIPLY_GAME_CONTRACT_ID || !ADMIN_SECRET_KEY || !XLM_SAC_CONTRACT_ID) {
+  if (!MOLTIPLY_GAME_CONTRACT_ID || !XLM_SAC_CONTRACT_ID) {
     return { success: false, error: 'Not configured' };
   }
 
   try {
     const server = new rpc.Server(STELLAR_TESTNET.rpcUrl);
-    const adminKeypair = Keypair.fromSecret(ADMIN_SECRET_KEY);
     const agentKeypair = Keypair.fromSecret(agentSecret);
-    const adminAccount = await server.getAccount(adminKeypair.publicKey());
+    // Agent is tx source — envelope signature covers the approve auth entry
+    const agentAccount = await server.getAccount(agentKeypair.publicKey());
 
     const latestLedger = await server.getLatestLedger();
-    const liveUntilLedger = latestLedger.sequence + 518400;
+    const liveUntilLedger = latestLedger.sequence + 518400; // ~30 days
 
     const tokenContract = new Contract(XLM_SAC_CONTRACT_ID);
-    const tx = new TransactionBuilder(adminAccount, {
+    const tx = new TransactionBuilder(agentAccount, {
       fee: '100000',
       networkPassphrase: Networks.TESTNET,
     })
@@ -487,24 +674,35 @@ export async function buildAgentApprovalTx(
 
     const simulated = await server.simulateTransaction(tx);
     if (rpc.Api.isSimulationError(simulated)) {
-      console.error('[Stellar] agent approve simulation failed:', simulated);
+      const simErr = simulated as rpc.Api.SimulateTransactionErrorResponse;
+      console.error('[Stellar] agent approve simulation failed:', simErr.error || simulated);
       return { success: false, error: 'Simulation failed' };
     }
 
     const prepared = rpc.assembleTransaction(tx, simulated).build();
-    prepared.sign(adminKeypair);
     prepared.sign(agentKeypair);
 
     const sendResult = await server.sendTransaction(prepared);
-    console.log(`[Stellar] agent approve tx sent: ${sendResult.hash}`);
+    const sendStatus = sendResult.status as string;
+    console.log(`[Stellar] agent approve tx sent: ${sendResult.hash} (status: ${sendStatus})`);
 
-    const status = await waitForTx(server, sendResult.hash);
-    if (status !== 'SUCCESS') {
-      return { success: false, txHash: sendResult.hash, error: `Tx ${status}` };
+    if (sendStatus === 'ERROR') {
+      return { success: false, txHash: sendResult.hash, error: 'Transaction rejected by network' };
     }
-    console.log(`[Stellar] agent approve confirmed: ${sendResult.hash}`);
 
-    return { success: true, txHash: sendResult.hash };
+    // Poll allowance to confirm the approval took effect
+    const agentAddress = agentKeypair.publicKey();
+    for (let i = 0; i < 8; i++) {
+      await new Promise(r => setTimeout(r, 5000));
+      const currentAllowance = await checkAllowance(agentAddress);
+      if (currentAllowance > 0) {
+        console.log(`[Stellar] agent approve confirmed via allowance check (${currentAllowance})`);
+        return { success: true, txHash: sendResult.hash };
+      }
+      console.log(`[Stellar] agent approve poll ${i + 1}/8: allowance still 0, waiting...`);
+    }
+
+    return { success: false, txHash: sendResult.hash, error: 'Approval not confirmed after 40s' };
   } catch (err) {
     console.error('[Stellar] buildAgentApprovalTx error:', err);
     return { success: false, error: String(err) };

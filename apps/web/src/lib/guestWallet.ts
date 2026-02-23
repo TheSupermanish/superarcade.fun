@@ -1,21 +1,20 @@
 const STORAGE_KEY = "moltiply-dev-wallet-slot";
-const WALLET_COUNT = 5;
 
 export interface DevWallet {
   slot: number;
   address: string;
 }
 
+const DEV_WALLETS: DevWallet[] = [
+  { slot: 1, address: "GA5OGPAWDW3RZYGJ5SEDBFVGJU66VVHFGECWWAE7VU23WZNVPYSYVUWX" },
+  { slot: 2, address: "GANPR5N6YWGL7ONJNGIABQSA54BKAZTPSCKWULN2QSVITC26XVBDHTWQ" },
+  { slot: 3, address: "GBXSEEWRNHHPQOGE3OVYFQ3GIEK6H2MZ2JHSUB5VXQ5UIGVXHFI7CHLV" },
+  { slot: 4, address: "GCEWBZFNNNF5ZEIZNKFQ47LYDRRVSHHDYB7STPLXWI4JQZC73DQ3WQJ3" },
+  { slot: 5, address: "GBWABAURFYUDVMZAA7LQHTEANLXVYTFOFOJX2D4AHSLDWGF7SWWQLPML" },
+];
+
 export function getDevWallets(): DevWallet[] {
-  const wallets: DevWallet[] = [];
-  for (let i = 1; i <= WALLET_COUNT; i++) {
-    const address =
-      process.env[`NEXT_PUBLIC_DEV_WALLET_${i}_ADDRESS`] ?? "";
-    if (address) {
-      wallets.push({ slot: i, address });
-    }
-  }
-  return wallets;
+  return DEV_WALLETS;
 }
 
 export function isDevWalletAvailable(): boolean {

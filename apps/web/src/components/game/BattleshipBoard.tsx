@@ -438,16 +438,20 @@ function PlayingPhase({ roomId, playerId, state, players, spectator, commitments
       {/* Status */}
       <div className="text-center">
         {isFinished ? (
-          gameState?.winner === playerId ? (
-            <span className="text-neon-green text-2xl font-bold tracking-widest animate-pulse">YOU WIN!</span>
+          spectator ? (
+            gameState?.winner === "draw" ? (
+              <span className="text-neon-yellow text-2xl font-bold tracking-widest">DRAW!</span>
+            ) : (
+              <span className="text-neon-green text-2xl font-bold tracking-widest">
+                {players.find(p => p.id === gameState?.winner)?.displayName} WINS!
+              </span>
+            )
+          ) : gameState?.winner === playerId ? (
+            <span className="text-neon-green text-2xl font-bold tracking-widest animate-pulse">YOU WON!</span>
           ) : gameState?.winner === "draw" ? (
-            <span className="text-neon-yellow text-2xl font-bold tracking-widest">DRAW</span>
-          ) : spectator ? (
-            <span className="text-neon-green text-2xl font-bold tracking-widest">
-              {players.find(p => p.id === gameState?.winner)?.displayName} WINS!
-            </span>
+            <span className="text-neon-yellow text-2xl font-bold tracking-widest">DRAW!</span>
           ) : (
-            <span className="text-red-400 text-2xl font-bold tracking-widest">YOU LOSE</span>
+            <span className="text-red-400 text-2xl font-bold tracking-widest">YOU LOST</span>
           )
         ) : isMyTurn ? (
           <span className="text-neon-green font-bold tracking-widest animate-pulse">YOUR TURN — FIRE!</span>
