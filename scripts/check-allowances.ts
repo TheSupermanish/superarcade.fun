@@ -2,7 +2,7 @@
  * check-allowances.ts
  *
  * Queries the XLM SAC token contract on Stellar Testnet to check the allowance
- * each dev wallet (and the Freighter wallet) has granted to the Moltiply Game contract.
+ * each dev wallet (and the Freighter wallet) has granted to the SuperArcade Game contract.
  *
  * Usage: npx tsx scripts/check-allowances.ts
  */
@@ -24,7 +24,7 @@ const NETWORK_PASSPHRASE = Networks.TESTNET;
 // XLM Stellar Asset Contract (SAC) on testnet
 const XLM_SAC_CONTRACT_ID = 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC';
 
-// Moltiply Game contract (spender)
+// SuperArcade Game contract (spender)
 const MOLTIPLY_GAME_CONTRACT_ID = 'CA7WP4P3GMMWDE4TGQP3UT4KRC5FVGCQ2QZCARSMPQRUBZBSWJATBQAZ';
 
 // Admin secret (used as tx source for read-only simulation)
@@ -90,7 +90,7 @@ async function checkAllowance(
 // ─── Main ───────────────────────────────────────────────────
 
 async function main() {
-  console.log('=== Moltiply.fun — Allowance Check ===\n');
+  console.log('=== SuperArcade — Allowance Check ===\n');
   console.log(`Game Contract : ${MOLTIPLY_GAME_CONTRACT_ID}`);
   console.log(`XLM SAC       : ${XLM_SAC_CONTRACT_ID}`);
   console.log(`RPC           : ${SOROBAN_RPC_URL}`);

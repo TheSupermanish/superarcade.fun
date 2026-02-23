@@ -2,7 +2,7 @@
 
 ## Overview
 
-Moltiply.fun uses two independent on-chain systems that work together:
+SuperArcade uses two independent on-chain systems that work together:
 
 1. **ZK Proofs (Groth16 + Poseidon)** - Prevent cheating in commit-reveal games
 2. **XLM Escrow** - Lock real XLM wagers on-chain, distribute to winners
@@ -242,7 +242,7 @@ All timeout/disconnect scenarios settle escrow correctly:
 
 | Contract | Address |
 |----------|---------|
-| Moltiply Game | `CA7WP4P3GMMWDE4TGQP3UT4KRC5FVGCQ2QZCARSMPQRUBZBSWJATBQAZ` |
+| SuperArcade Game | `CA7WP4P3GMMWDE4TGQP3UT4KRC5FVGCQ2QZCARSMPQRUBZBSWJATBQAZ` |
 | ZK Verifier | `CC2S6BJWYF7KTGNMJNJQFVJCLM5QIRR2OMTQBGGJLJ73YBFFKB7IG6TO` |
 | Game Hub | `CB4VZAT2U3UC6XFK3N23SKRF2NDCMP3QHJYMCHHFMZO7MRQO6DQ2EMYG` |
 | XLM SAC | `CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC` |

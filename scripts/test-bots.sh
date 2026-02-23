@@ -5,7 +5,7 @@
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 TSX="$ROOT_DIR/node_modules/.bin/tsx"
 AGENT_DIR="$ROOT_DIR/apps/agent"
-LOG_DIR="/tmp/moltiply-bots"
+LOG_DIR="/tmp/superarcade-bots"
 
 mkdir -p "$LOG_DIR"
 
@@ -74,11 +74,11 @@ for i in $(seq 1 18); do
   echo "--- ${i}x5s elapsed ---"
 
   # Check server logs for Stellar calls
-  STELLAR_LINES=$(grep -c '\[Stellar\]' /tmp/moltiply-server.log 2>/dev/null || echo 0)
+  STELLAR_LINES=$(grep -c '\[Stellar\]' /tmp/superarcade-server.log 2>/dev/null || echo 0)
   echo "Server Stellar log lines: $STELLAR_LINES"
 
   # Show latest Stellar log entries
-  grep '\[Stellar\]' /tmp/moltiply-server.log 2>/dev/null | tail -3
+  grep '\[Stellar\]' /tmp/superarcade-server.log 2>/dev/null | tail -3
 
   # Check if bots are still alive
   for pid in $RPS1_PID $RPS2_PID $TTT1_PID $TTT2_PID $PKR1_PID $PKR2_PID; do
@@ -100,4 +100,4 @@ done
 
 echo ""
 echo "=== Server Stellar Logs ==="
-grep '\[Stellar\]' /tmp/moltiply-server.log 2>/dev/null || echo "No Stellar logs found"
+grep '\[Stellar\]' /tmp/superarcade-server.log 2>/dev/null || echo "No Stellar logs found"

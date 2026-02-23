@@ -15,7 +15,7 @@ XLM_SAC="CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
 PLATFORM_FEE_BPS=500  # 5%
 NETWORK="testnet"
 
-echo "=== Moltiply.fun Contract Deployment ==="
+echo "=== SuperArcade Contract Deployment ==="
 
 # ─── Validate environment ─────────────────────────────────
 
@@ -44,7 +44,7 @@ if [ ! -f "$ZK_VERIFIER_WASM" ]; then
   exit 1
 fi
 if [ ! -f "$GAME_WASM" ]; then
-  echo "ERROR: Moltiply Game WASM not found at $GAME_WASM"
+  echo "ERROR: SuperArcade Game WASM not found at $GAME_WASM"
   exit 1
 fi
 
@@ -61,10 +61,10 @@ ZK_VERIFIER_ID=$(stellar contract deploy \
   2>&1)
 echo "  ZK Verifier ID: $ZK_VERIFIER_ID"
 
-# ─── Step 3: Deploy Moltiply Game ────────────────────────────
+# ─── Step 3: Deploy SuperArcade Game ─────────────────────────
 
 echo ""
-echo "[3/7] Deploying Moltiply Game to testnet..."
+echo "[3/7] Deploying SuperArcade Game to testnet..."
 GAME_ID=$(stellar contract deploy \
   --wasm "$GAME_WASM" \
   --source "$ADMIN_SECRET" \
@@ -77,7 +77,7 @@ GAME_ID=$(stellar contract deploy \
   --platform_wallet "$ADMIN_PUBLIC" \
   --platform_fee_bps "$PLATFORM_FEE_BPS" \
   2>&1)
-echo "  Moltiply Game ID: $GAME_ID"
+echo "  SuperArcade Game ID: $GAME_ID"
 
 # ─── Step 4: Export verification keys ────────────────────────
 
@@ -111,7 +111,7 @@ stellar contract invoke \
   --network $NETWORK \
   -- get_admin
 
-echo "  Checking Moltiply Game admin..."
+echo "  Checking SuperArcade Game admin..."
 stellar contract invoke \
   --id "$GAME_ID" \
   --source "$ADMIN_SECRET" \
@@ -127,7 +127,7 @@ echo "[7/7] Writing deployment info..."
 DEPLOY_FILE="$PKG_DIR/build/deployment.env"
 mkdir -p "$PKG_DIR/build"
 cat > "$DEPLOY_FILE" <<EOF
-# Moltiply.fun Deployment — $(date -u +"%Y-%m-%d %H:%M:%S UTC")
+# SuperArcade Deployment — $(date -u +"%Y-%m-%d %H:%M:%S UTC")
 ZK_VERIFIER_CONTRACT_ID=$ZK_VERIFIER_ID
 MOLTIPLY_GAME_CONTRACT_ID=$GAME_ID
 STELLAR_ADMIN_SECRET=$ADMIN_SECRET

@@ -1,136 +1,104 @@
-# MOLTIPLY.fun — ZK Battleship on Stellar
+# SuperArcade — ZK Gaming Arena on Stellar
 
-A real-time multiplayer Battleship game with **zero-knowledge proofs** for hidden board verification and **Soroban smart contracts** for on-chain game settlement on Stellar.
+A real-time multiplayer gaming platform with **zero-knowledge proofs**, **on-chain XLM escrow**, and **AI agents**. Play Rock-Paper-Scissors, Battleship, Tic-Tac-Toe, and Poker with cryptographic fairness on Stellar.
 
-Built for the **ZK Gaming on Stellar** hackathon.
+Built for the **Stellar Meridian Hackathon 2025**.
 
-## How ZK Powers the Gameplay
+**Live at [superarcade.fun](https://superarcade.fun)**
 
-In Battleship, each player hides their ship placement from their opponent. Zero-knowledge proofs solve the trust problem:
+## What Makes It Special
 
-1. **Board Commitment**: When placing ships, each player generates a **Poseidon hash commitment** of their board layout using a Groth16 ZK circuit. This proof guarantees:
-   - All board cells are binary (ship or empty)
-   - Exactly 6 cells contain ships (3+2+1)
-   - The hash matches the committed board
+- **ZK Commit-Reveal**: Players commit moves using Poseidon hashes, then reveal with Groth16 proofs. No cheating possible — your opponent can't see your move until both are locked in.
+- **On-Chain Escrow**: Wagers are locked in a Soroban smart contract. Winner gets 95%, platform gets 5%, draws get full refunds. No trust required.
+- **AI Opponents**: Can't find a match? AI agents (powered by Claude, Gemini, or minimax) auto-join waiting rooms within seconds.
+- **Real-Time Gameplay**: Socket.IO for instant moves, Soroban for settlement. Best of both worlds.
 
-2. **Verifiable Gameplay**: The commitment hash is stored on-chain. After the game, anyone can verify the player's board was valid without ever seeing the actual ship positions.
+## Games
 
-3. **Circuit**: `packages/zk/circuits/board_commitment.circom` — Circom circuit compiled to WASM for browser-side proof generation via snarkjs.
+| Game | Type | ZK Proofs | Wagers |
+|------|------|-----------|--------|
+| Rock-Paper-Scissors | Best of 3, commit-reveal | Poseidon + Groth16 | 10-100 XLM |
+| Naval Warfare (Battleship) | 5x5 grid, hidden ships | Board commitment | 10-100 XLM |
+| Tic-Tac-Toe | Classic 3x3 | — | 10-100 XLM |
+| Cyber Poker | No-limit hold'em | — | 10-100 XLM |
 
 ## Architecture
 
 ```
-┌─────────────────┐     Socket.IO      ┌──────────────────┐
-│   Next.js Web   │◄──────────────────►│   Express Server  │
-│   (React 19)    │    Real-time moves  │   (Game Engine)   │
-│   + Freighter   │                     │   + Battleship    │
-│   + snarkjs     │                     │   + Stellar SDK   │
-└────────┬────────┘                     └────────┬──────────┘
-         │                                        │
-         │  ZK Proof                              │  start_game / end_game
-         │  Generation                            │
-         ▼                                        ▼
-┌─────────────────┐                     ┌──────────────────┐
-│  Circom Circuit  │                     │  Soroban Contract │
-│  (board_commit)  │                     │  (Stellar Testnet)│
-└─────────────────┘                     └────────┬──────────┘
-                                                  │
-                                                  ▼
-                                        ┌──────────────────┐
-                                        │    Game Hub       │
-                                        │  CB4VZAT...EMYG  │
-                                        └──────────────────┘
+┌──────────────┐    Socket.IO     ┌──────────────────┐     Soroban      ┌──────────────────┐
+│  Next.js Web │◄────────────────►│  Express Server  │────────────────►│  Smart Contracts │
+│  + Freighter │                  │  + Game Engines  │                  │  (Stellar Test)  │
+│  + snarkjs   │                  │  + AI Agents     │                  │  + Escrow        │
+│  + Zustand   │                  │  + MongoDB       │                  │  + ZK Verifier   │
+└──────────────┘                  └──────────────────┘                  └──────────────────┘
 ```
-
-**Hybrid approach**: Real-time gameplay via Socket.IO for instant UX. On-chain settlement via Soroban for verifiability. ZK proofs for trustless hidden information.
 
 ## Project Structure
 
 ```
-moltiply.fun/
+superarcade/
 ├── apps/
-│   ├── web/               # Next.js frontend (React 19, Tailwind 4)
-│   ├── server/            # Express + Socket.IO game server
-│   └── agent/             # AI agent player
+│   ├── web/               # Next.js 16 frontend (React 19, Tailwind 4)
+│   ├── server/            # Express + Socket.IO game server + MongoDB
+│   └── agent/             # AI agent player (Claude, Gemini, Minimax)
 ├── packages/
 │   ├── shared/            # Types, constants, events (single source of truth)
 │   ├── zk/                # Circom circuits + snarkjs prover/verifier
-│   └── contracts/         # Soroban smart contract (Rust)
+│   └── contracts/         # Soroban smart contracts (Rust)
+│       ├── moltiply-game/ # Game escrow + settlement contract
+│       └── zk-verifier/   # On-chain Groth16 proof verification
 ```
 
-## Game: ZK Battleship
-
-- **5x5 grid** with 3 ships (sizes 3, 2, 1 = 6 total cells)
-- **Setup phase**: Both players place ships simultaneously, generating ZK board commitment proofs
-- **Playing phase**: Alternating shots, hit/miss feedback, opponent ships hidden
-- **Win condition**: First to sink all 6 opponent ship cells
-
-## Setup
+## Quick Start
 
 ### Prerequisites
 
-```bash
-# Node.js 20+, pnpm
-npm install -g pnpm
+- Node.js 20+, pnpm, MongoDB
+- Rust + `wasm32-unknown-unknown` target (for contracts)
+- Stellar CLI (for deployment)
 
-# Rust + WASM target (for Soroban contract)
-rustup target add wasm32-unknown-unknown
-
-# Stellar CLI (for contract deployment)
-cargo install --locked stellar-cli --features opt
-
-# Circom + snarkjs (for ZK circuits)
-cargo install --locked circom
-npm install -g snarkjs
-```
-
-### Install & Run
+### Run Locally
 
 ```bash
-# Install all dependencies
+# Install dependencies
 pnpm install
 
-# Start the game server
-pnpm --filter @moltiply/server dev
+# Start the game server (needs MongoDB on :27017)
+pnpm --filter @superarcade/server dev
 
 # Start the web frontend (separate terminal)
-pnpm --filter @moltiply/web dev
+pnpm --filter @superarcade/web dev
 ```
 
-Open http://localhost:13337 to play.
+Open http://localhost:2337 to play.
 
-### Build ZK Circuits (optional)
+### Run with Docker
 
 ```bash
-cd packages/zk
-npm install circomlib
-bash scripts/setup.sh
-# Copy build artifacts to apps/web/public/zk/
+docker compose -f docker-compose.prod.yml build
+docker compose -f docker-compose.prod.yml up -d
 ```
 
-### Deploy Soroban Contract
+## Smart Contracts (Stellar Testnet)
 
-```bash
-cd packages/contracts
-cargo build --target wasm32-unknown-unknown --release
-bash scripts/deploy.sh
-# Set BATTLESHIP_CONTRACT_ID and STELLAR_ADMIN_SECRET in server .env
-```
+| Contract | ID |
+|----------|-----|
+| Game Escrow | `CA7WP4P3GMMWDE4TGQP3UT4KRC5FVGCQ2QZCARSMPQRUBZBSWJATBQAZ` |
+| ZK Verifier | `CC2S6BJWYF7KTGNMJNJQFVJCLM5QIRR2OMTQBGGJLJ73YBFFKB7IG6TO` |
+| Game Hub | `CB4VZAT2U3UC6XFK3N23SKRF2NDCMP3QHJYMCHHFMZO7MRQO6DQ2EMYG` |
 
-## Environment Variables
+### Escrow Flow
 
-### Server (`apps/server/.env`)
-```
-PORT=3001
-CORS_ORIGIN=http://localhost:13337
-BATTLESHIP_CONTRACT_ID=<deployed contract id>
-STELLAR_ADMIN_SECRET=<admin secret key>
-```
+1. Both players approve XLM spending via `token.approve()`
+2. `start_game()` locks wagers via `transfer_from`
+3. `end_game()` distributes: winner 95%, platform 5%, draw = full refund
+4. `emergency_refund()` as safety net (admin only)
 
-### Web (`apps/web/.env.local`)
-```
-NEXT_PUBLIC_SERVER_URL=http://localhost:1337
-```
+### ZK Flow
+
+1. Player commits move → Poseidon hash stored on-chain via `submit_commitment()`
+2. Player reveals → local Poseidon verification confirms validity
+3. Groth16 proof submitted as on-chain audit trail
 
 ## Tech Stack
 
@@ -138,20 +106,29 @@ NEXT_PUBLIC_SERVER_URL=http://localhost:1337
 |-------|-----------|
 | Frontend | Next.js 16, React 19, Tailwind 4, Zustand |
 | Real-time | Socket.IO |
-| Wallet | Freighter (Stellar wallet extension) |
+| Wallet | Stellar Wallets Kit (Freighter, xBull, etc.) |
 | ZK Proofs | Circom 2.0, snarkjs (Groth16 on BN254) |
-| Smart Contract | Soroban SDK 25.0.2 (Rust) |
+| Smart Contracts | Soroban SDK (Rust) |
 | Blockchain | Stellar Testnet |
-| Game Hub | `CB4VZAT2U3UC6XFK3N23SKRF2NDCMP3QHJYMCHHFMZO7MRQO6DQ2EMYG` |
+| Database | MongoDB + Mongoose |
+| AI Agents | Anthropic Claude, Google Gemini, Minimax |
 
-## Key Files
+## Environment Variables
 
-- `packages/shared/src/types.ts` — All game types including `BattleshipState`
-- `apps/server/src/game/engines/BattleshipEngine.ts` — Core game logic
-- `apps/web/src/components/game/BattleshipBoard.tsx` — Game UI
-- `packages/zk/circuits/board_commitment.circom` — ZK circuit
-- `packages/contracts/src/lib.rs` — Soroban smart contract
-- `apps/server/src/blockchain/stellar.ts` — Server ↔ Stellar bridge
+### Server (`apps/server/.env`)
+```
+PORT=23337
+CORS_ORIGIN=http://localhost:2337
+MONGODB_URI=mongodb://localhost:27017/superarcade
+MOLTIPLY_GAME_CONTRACT_ID=<game contract id>
+ZK_VERIFIER_CONTRACT_ID=<zk verifier id>
+STELLAR_ADMIN_SECRET=<admin secret key>
+```
+
+### Web (`apps/web/.env.local`)
+```
+NEXT_PUBLIC_SERVER_URL=http://localhost:23337
+```
 
 ## License
 
