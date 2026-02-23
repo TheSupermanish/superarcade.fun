@@ -1,5 +1,5 @@
 {
-  "name": "@moltiply/agent",
+  "name": "@superarcade/agent",
   "version": "0.0.1",
   "private": true,
   "scripts": {
@@ -9,7 +9,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.76.0",
     "@google/generative-ai": "^0.24.1",
-    "@moltiply/shared": "workspace:*",
+    "@superarcade/shared": "workspace:*",
     "circomlibjs": "^0.1.7",
     "ethers": "^6.13.0",
     "socket.io-client": "^4.8.3"
