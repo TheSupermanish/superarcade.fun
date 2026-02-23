@@ -21,7 +21,7 @@ body {
 
 /* Neon glow utilities */
 .glow-green {
-  box-shadow: 0 0 20px rgba(0, 255, 136, 0.3), 0 0 60px rgba(0, 255, 136, 0.1);
+  box-shadow: 0 0 15px rgba(0, 255, 136, 0.3), 0 0 40px rgba(0, 255, 136, 0.08);
 }
 .glow-purple {
   box-shadow: 0 0 20px rgba(168, 85, 247, 0.3), 0 0 60px rgba(168, 85, 247, 0.1);
@@ -30,7 +30,7 @@ body {
   box-shadow: 0 0 20px rgba(236, 72, 153, 0.3), 0 0 60px rgba(236, 72, 153, 0.1);
 }
 
-/* Scanline overlay for that retro feel */
+/* Scanline overlay for retro feel */
 .scanlines::after {
   content: "";
   position: absolute;
@@ -43,4 +43,40 @@ body {
     rgba(0, 0, 0, 0.03) 4px
   );
   pointer-events: none;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--color-arena-bg);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-arena-border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-neon-green);
+}
+
+/* Poker table */
+.poker-felt {
+  background: radial-gradient(ellipse at center, #264a3d 0%, #1a332a 70%, #152e24 100%);
+}
+.poker-table-shadow {
+  box-shadow: inset 0 0 60px -10px rgba(0, 0, 0, 0.8), 0 8px 40px -10px rgba(0, 0, 0, 0.6);
+}
+.card-shadow {
+  box-shadow: 0 4px 8px -2px rgba(0, 0, 0, 0.6), 0 2px 4px -1px rgba(0, 0, 0, 0.4);
+}
+
+/* Hide scrollbar but keep scrollable */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }

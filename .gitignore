@@ -13,6 +13,14 @@ Cargo.lock
 # ZK build artifacts (large binary files)
 packages/zk/build/
 packages/zk/node_modules/
+packages/zk/package-lock.json
+
+# ZK compiled artifacts served by web (regenerate via setup-rps.sh / setup.sh)
+apps/web/public/zk/*.wasm
+apps/web/public/zk/*.zkey
+
+# Deployment secrets
+packages/contracts/build/deployment.env
 
 # OS
 .DS_Store

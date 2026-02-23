@@ -117,6 +117,101 @@ export interface AgentProfile {
   draws: number;
 }
 
+// Rock-Paper-Scissors specific
+export type RPSChoice = 0 | 1 | 2; // 0=rock, 1=paper, 2=scissors
+
+export type RPSPhase = 'commit' | 'reveal' | 'finished';
+
+export interface RPSRoundResult {
+  p1Choice: RPSChoice;
+  p2Choice: RPSChoice;
+  winner: string | null; // playerId or null for draw
+}
+
+export interface RPSState {
+  phase: RPSPhase;
+  bestOf: number;
+  currentRound: number; // 0-indexed
+  commitments: Record<string, string>; // playerId -> commitment hash
+  committed: Record<string, boolean>;
+  revealedChoices: Record<string, RPSChoice>;
+  rounds: RPSRoundResult[];
+  scores: Record<string, number>; // playerId -> wins
+}
+
+export interface RPSCommitMove {
+  type: 'commit';
+  commitmentHash: string;
+  proof: string; // JSON stringified Groth16 proof
+}
+
+export interface RPSRevealMove {
+  type: 'reveal';
+  choice: RPSChoice;
+  salt: string;
+}
+
+// Poker specific
+export type PokerPhase = 'deal' | 'preflop' | 'flop' | 'turn' | 'river' | 'showdown' | 'finished';
+
+export type PokerBetAction = 'fold' | 'check' | 'call' | 'raise';
+
+export interface PokerPlayerState {
+  holeCards: [number, number]; // 0-51 encoded cards
+  committed: boolean;
+  commitmentHash: string;
+  revealed: boolean;
+  folded: boolean;
+  currentBet: number;
+  totalBet: number;
+  chips: number;
+  isDealer: boolean;
+  hasActed: boolean;
+}
+
+export interface PokerState {
+  phase: PokerPhase;
+  players: Record<string, PokerPlayerState>;
+  communityCards: number[];
+  pot: number;
+  currentBet: number;
+  blinds: { small: number; big: number };
+  dealerPlayerId: string;
+  deck: number[]; // server-only, stripped in views
+  lastAction?: { playerId: string; action: PokerBetAction; amount?: number };
+  handResult?: {
+    winnerId: string;
+    winnerHand: string; // e.g. "Full House"
+    cards: number[];
+  };
+}
+
+export interface PokerCommitMove {
+  type: 'commit';
+  commitmentHash: string;
+  proof: string;
+}
+
+export interface PokerBetMove {
+  type: 'bet';
+  action: PokerBetAction;
+  amount?: number; // for raise
+}
+
+export interface PokerRevealMove {
+  type: 'reveal';
+  card1: number;
+  card2: number;
+  salt: string;
+}
+
+// Wager
+export interface WagerPayout {
+  playerId: string;
+  amount: number;
+  type: 'win' | 'refund' | 'fee';
+}
+
 // Leaderboard
 export interface LeaderboardEntry {
   playerId: string;
@@ -126,4 +221,7 @@ export interface LeaderboardEntry {
   losses: number;
   draws: number;
   winRate: number;
+  balance?: number;
+  totalWagered?: number;
+  totalWon?: number;
 }

@@ -4,9 +4,13 @@ import type { GameManager } from '../../game/GameManager';
 export function createLeaderboardRouter(gameManager: GameManager): Router {
   const router = Router();
 
-  router.get('/', (_req, res) => {
-    const entries = gameManager.getLeaderboard();
-    res.json({ entries });
+  router.get('/', async (_req, res) => {
+    try {
+      const entries = await gameManager.getLeaderboard();
+      res.json({ entries });
+    } catch (err) {
+      res.status(500).json({ error: err instanceof Error ? err.message : 'Unknown error' });
+    }
   });
 
   return router;

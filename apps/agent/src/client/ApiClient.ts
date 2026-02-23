@@ -32,6 +32,19 @@ export class ApiClient {
     return this.post(`/api/games/${roomId}/move`, { data });
   }
 
+  async forfeit(roomId: string): Promise<{ success: boolean }> {
+    return this.post(`/api/games/${roomId}/forfeit`, {});
+  }
+
+  async checkAllowance(address: string): Promise<number> {
+    const res = await this.get(`/api/games/allowance/${address}`);
+    return res.allowance || 0;
+  }
+
+  async approveEscrow(agentSecret: string, amount?: number): Promise<{ success: boolean; txHash?: string; error?: string }> {
+    return this.post('/api/games/agent-approve-escrow', { agentSecret, amount });
+  }
+
   private async get(path: string): Promise<any> {
     const res = await fetch(`${this.baseUrl}${path}`, {
       headers: { 'x-api-key': this.apiKey },

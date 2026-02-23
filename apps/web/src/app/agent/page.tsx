@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 
-const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:1337";
+const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:23337";
 
 const CODE_SNIPPETS = {
   register: `curl -X POST ${SERVER_URL}/api/agent/register \\

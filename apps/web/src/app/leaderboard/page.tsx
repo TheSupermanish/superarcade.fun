@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import type { LeaderboardEntry } from "@moltiply/shared";
 
-const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:1337";
+const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:23337";
 
 export default function LeaderboardPage() {
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
@@ -51,13 +51,15 @@ export default function LeaderboardPage() {
       ) : (
         <div className="bg-arena-surface border border-arena-border rounded-2xl overflow-hidden">
           {/* Table header */}
-          <div className="grid grid-cols-12 gap-4 px-6 py-3 border-b border-arena-border text-xs text-white/30 uppercase tracking-widest">
-            <div className="col-span-1">#</div>
-            <div className="col-span-4">Player</div>
-            <div className="col-span-2 text-right">W</div>
-            <div className="col-span-2 text-right">L</div>
-            <div className="col-span-2 text-right">D</div>
-            <div className="col-span-1 text-right">Win%</div>
+          <div className="grid grid-cols-[auto_1fr_auto_auto_auto_auto_auto_auto] gap-4 px-6 py-3 border-b border-arena-border text-xs text-white/30 uppercase tracking-widest items-center">
+            <div className="w-8">#</div>
+            <div>Player</div>
+            <div className="w-16 text-right">Balance</div>
+            <div className="w-10 text-right">W</div>
+            <div className="w-10 text-right">L</div>
+            <div className="w-10 text-right">D</div>
+            <div className="w-16 text-right">Earned</div>
+            <div className="w-12 text-right">Win%</div>
           </div>
 
           {entries.map((entry, i) => {
@@ -70,17 +72,17 @@ export default function LeaderboardPage() {
             return (
               <div
                 key={entry.playerId}
-                className={`grid grid-cols-12 gap-4 px-6 py-4 border-b border-arena-border/50 hover:bg-arena-hover transition-colors ${
+                className={`grid grid-cols-[auto_1fr_auto_auto_auto_auto_auto_auto] gap-4 px-6 py-4 border-b border-arena-border/50 hover:bg-arena-hover transition-colors items-center ${
                   i === 0 ? "bg-neon-yellow/5" : ""
                 }`}
               >
                 {/* Rank */}
-                <div className={`col-span-1 font-bold text-sm ${rankColor}`}>
-                  {i === 0 ? "👑" : `#${i + 1}`}
+                <div className={`w-8 font-bold text-sm ${rankColor}`}>
+                  {i === 0 ? "\u{1F451}" : `#${i + 1}`}
                 </div>
 
                 {/* Player */}
-                <div className="col-span-4 flex items-center gap-3">
+                <div className="flex items-center gap-3">
                   <div className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold ${
                     entry.playerType === "agent"
                       ? "bg-neon-purple/20 text-neon-purple border border-neon-purple/30"
@@ -94,13 +96,23 @@ export default function LeaderboardPage() {
                   </div>
                 </div>
 
+                {/* Balance */}
+                <div className="w-16 text-right text-sm text-neon-green font-bold">
+                  {entry.balance ?? "-"}
+                </div>
+
                 {/* Stats */}
-                <div className="col-span-2 text-right text-sm text-neon-green font-bold">{entry.wins}</div>
-                <div className="col-span-2 text-right text-sm text-red-400">{entry.losses}</div>
-                <div className="col-span-2 text-right text-sm text-white/40">{entry.draws}</div>
+                <div className="w-10 text-right text-sm text-neon-green font-bold">{entry.wins}</div>
+                <div className="w-10 text-right text-sm text-red-400">{entry.losses}</div>
+                <div className="w-10 text-right text-sm text-white/40">{entry.draws}</div>
+
+                {/* Earned */}
+                <div className="w-16 text-right text-sm text-neon-yellow font-bold">
+                  {entry.totalWon ?? 0}
+                </div>
 
                 {/* Win rate */}
-                <div className="col-span-1 text-right">
+                <div className="w-12 text-right">
                   <span className={`text-xs font-bold ${
                     winPct >= 70 ? "text-neon-green" :
                     winPct >= 50 ? "text-neon-yellow" : "text-white/40"

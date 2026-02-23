@@ -210,6 +210,9 @@ export class BattleshipEngine extends BaseEngine {
 
     const isHit = opponentBoard.cells[shot.position] === 'ship';
     opponentBoard.cells[shot.position] = isHit ? 'hit' : 'miss';
+    if (isHit) {
+      newState.state.shotsRemaining = Math.max(0, newState.state.shotsRemaining - 1);
+    }
 
     newState.state.lastShot = {
       playerId,
@@ -285,12 +288,41 @@ export class BattleshipEngine extends BaseEngine {
   }
 
   handleTimeout(state: GameState<BattleshipState>, playerId: string): GameState<BattleshipState> {
-    const otherPlayer = state.players.find(p => p.id !== playerId)!;
+    const cloned = structuredClone(state);
+
+    // During setup phase (currentTurn is ''), determine who timed out
+    // by checking who has NOT completed setup yet
+    if (cloned.state.phase === 'setup') {
+      const incompletePlayers = cloned.players.filter(
+        p => !cloned.state.setupComplete[p.id]
+      );
+      // If only one player hasn't set up, they timed out — other player wins
+      // If neither has set up, first player in the list wins (arbitrary tiebreak)
+      if (incompletePlayers.length === 1) {
+        const winner = cloned.players.find(p => p.id !== incompletePlayers[0].id)!;
+        return {
+          ...cloned,
+          status: 'finished',
+          winner: winner.id,
+          state: { ...cloned.state, phase: 'finished' },
+        };
+      }
+      // Both incomplete or both complete — first player wins as fallback
+      return {
+        ...cloned,
+        status: 'finished',
+        winner: cloned.players[0].id,
+        state: { ...cloned.state, phase: 'finished' },
+      };
+    }
+
+    // During playing phase, the timed-out player loses
+    const otherPlayer = cloned.players.find(p => p.id !== playerId)!;
     return {
-      ...structuredClone(state),
+      ...cloned,
       status: 'finished',
       winner: otherPlayer.id,
-      state: { ...structuredClone(state.state), phase: 'finished' },
+      state: { ...cloned.state, phase: 'finished' },
     };
   }
 }

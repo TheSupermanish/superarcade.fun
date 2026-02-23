@@ -23,7 +23,13 @@ export const SERVER_EVENTS = {
   GAME_TIMEOUT: 'game:timeout',
   LOBBY_ROOMS: 'lobby:rooms',
   LOBBY_STATS: 'lobby:stats',
+  // Balance events
+  BALANCE_UPDATED: 'balance:updated',
   // Battleship-specific events
   BATTLESHIP_SETUP_COMPLETE: 'battleship:setup_complete',
   BATTLESHIP_SHOT_RESULT: 'battleship:shot_result',
+  // ZK on-chain verification
+  ZK_VERIFIED_ONCHAIN: 'zk:verified_onchain',
+  // Escrow settlement
+  ESCROW_SETTLED: 'escrow:settled',
 } as const;

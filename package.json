@@ -4,9 +4,12 @@
   "scripts": {
     "dev": "turbo dev",
     "build": "turbo build",
-    "lint": "turbo lint"
+    "lint": "turbo lint",
+    "setup:wallets": "tsx scripts/setup-wallets.ts"
   },
   "devDependencies": {
+    "@stellar/stellar-sdk": "^13.1.0",
+    "tsx": "^4.19.0",
     "turbo": "^2.4.0",
     "typescript": "^5.7.0"
   },

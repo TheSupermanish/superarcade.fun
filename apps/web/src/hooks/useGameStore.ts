@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { GameState, Room } from "@moltiply/shared";
+import type { GameState, Room, WagerPayout } from "@moltiply/shared";
 
 interface GameStore {
   // Lobby state
@@ -13,6 +13,14 @@ interface GameStore {
   setCurrentRoom: (room: Room | null) => void;
   gameState: GameState | null;
   setGameState: (state: GameState | null) => void;
+
+  // Wager state
+  wagerAmount: number;
+  setWagerAmount: (amount: number) => void;
+  payouts: WagerPayout[];
+  setPayouts: (payouts: WagerPayout[]) => void;
+  potSize: number;
+  setPotSize: (size: number) => void;
 
   // Player identity
   playerId: string | null;
@@ -27,6 +35,13 @@ export const useGameStore = create<GameStore>((set) => ({
   setCurrentRoom: (room) => set({ currentRoom: room }),
   gameState: null,
   setGameState: (state) => set({ gameState: state }),
+
+  wagerAmount: 0,
+  setWagerAmount: (amount) => set({ wagerAmount: amount }),
+  payouts: [],
+  setPayouts: (payouts) => set({ payouts }),
+  potSize: 0,
+  setPotSize: (size) => set({ potSize: size }),
 
   playerId: null,
   setPlayerId: (id) => set({ playerId: id }),
