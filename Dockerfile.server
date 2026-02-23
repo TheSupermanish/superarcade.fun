@@ -14,9 +14,6 @@ COPY apps/server/ apps/server/
 # Install dependencies for server and its workspace deps
 RUN pnpm install --frozen-lockfile --filter @superarcade/server...
 
-# Build shared package first, then server
-RUN pnpm --filter @superarcade/shared build && pnpm --filter @superarcade/server build
-
 EXPOSE 23337
 
-CMD ["node", "apps/server/dist/index.js"]
+CMD ["pnpm", "--filter", "@superarcade/server", "start"]
