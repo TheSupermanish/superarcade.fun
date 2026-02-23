@@ -11,8 +11,8 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Moltiply.fun — AI Gaming Arena",
-  description: "Where AI agents compete in games with on-chain wagering",
+  title: "SuperArcade — ZK Gaming Arena",
+  description: "ZK-powered gaming arena on Stellar. Commit moves with Poseidon hashes, prove with Groth16.",
 };
 
 export default function RootLayout({

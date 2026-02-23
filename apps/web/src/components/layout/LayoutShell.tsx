@@ -57,9 +57,9 @@ export function LayoutShell({ children }: { children: React.ReactNode }) {
         <div className="flex items-center justify-between p-4 md:hidden bg-arena-bg border-b border-arena-border sticky top-0 z-30">
           <div className="flex items-center gap-2">
             <div className="flex h-8 w-8 items-center justify-center rounded bg-neon-green/20 text-neon-green">
-              <span className="font-bold text-sm">M</span>
+              <span className="font-bold text-sm">S</span>
             </div>
-            <span className="font-bold text-white">Moltiply</span>
+            <span className="font-bold text-white">SuperArcade</span>
           </div>
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}

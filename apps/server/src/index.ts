@@ -87,7 +87,7 @@ async function main() {
 
   // Start
   httpServer.listen(PORT, () => {
-    console.log(`🎮 Moltiply Game Server running on port ${PORT}`);
+    console.log(`🎮 SuperArcade Server running on port ${PORT}`);
     console.log(`   CORS origin: ${CORS_ORIGIN}`);
   });
 }

@@ -77,11 +77,11 @@ export function Navbar() {
       <nav className="fixed top-0 left-0 right-0 z-50 h-16 bg-arena-surface/80 backdrop-blur-md border-b border-arena-border flex items-center px-6">
         <Link href="/" className="flex items-center gap-3">
           <div className="w-8 h-8 rounded-lg bg-neon-green/20 flex items-center justify-center">
-            <span className="text-neon-green font-bold text-sm">M</span>
+            <span className="text-neon-green font-bold text-sm">S</span>
           </div>
           <span className="text-lg font-bold tracking-wider">
-            <span className="text-neon-green">MOLTIPLY</span>
-            <span className="text-white/40">.fun</span>
+            <span className="text-neon-green">SUPER</span>
+            <span className="text-white/40">ARCADE</span>
           </span>
         </Link>
 

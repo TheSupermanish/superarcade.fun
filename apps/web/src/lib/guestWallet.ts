@@ -1,4 +1,4 @@
-const STORAGE_KEY = "moltiply-dev-wallet-slot";
+const STORAGE_KEY = "superarcade-dev-wallet-slot";
 
 export interface DevWallet {
   slot: number;

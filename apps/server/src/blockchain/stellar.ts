@@ -1,5 +1,5 @@
 // Server-side Stellar/Soroban integration
-// Calls start_game/end_game on the Moltiply Game contract (which calls the Game Hub)
+// Calls start_game/end_game on the SuperArcade Game contract (which calls the Game Hub)
 // Calls submit_commitment for on-chain ZK proof verification
 // Builds approval transactions for XLM escrow
 
@@ -13,7 +13,7 @@ import {
   rpc,
   xdr,
 } from '@stellar/stellar-sdk';
-import { STELLAR_TESTNET, STELLAR_XLM_SAC, DEFAULT_APPROVAL_AMOUNT } from '@moltiply/shared';
+import { STELLAR_TESTNET, STELLAR_XLM_SAC, DEFAULT_APPROVAL_AMOUNT } from '@superarcade/shared';
 
 // Contract IDs — set after deployment
 const MOLTIPLY_GAME_CONTRACT_ID = process.env.MOLTIPLY_GAME_CONTRACT_ID || process.env.BATTLESHIP_CONTRACT_ID || '';
@@ -171,7 +171,7 @@ export async function approveDevWallet(
 }
 
 /**
- * Call emergency_refund on the Moltiply Game contract.
+ * Call emergency_refund on the SuperArcade Game contract.
  * Safety net if end_game fails — refunds both players their escrowed XLM.
  */
 export async function callEmergencyRefund(sessionId: number): Promise<StellarCallResult> {
@@ -233,7 +233,7 @@ export async function callEmergencyRefund(sessionId: number): Promise<StellarCal
 // ─── Contract Calls ─────────────────────────────────────────
 
 /**
- * Call start_game on the Moltiply Game contract.
+ * Call start_game on the SuperArcade Game contract.
  * Includes wager_amount parameter for on-chain escrow.
  */
 export async function callStartGame(
@@ -325,7 +325,7 @@ function outcomeToScVal(outcome: GameOutcome): xdr.ScVal {
 }
 
 /**
- * Call end_game on the Moltiply Game contract.
+ * Call end_game on the SuperArcade Game contract.
  * Uses GameOutcome enum for on-chain payout distribution.
  * Retries up to 3 times with fresh sequence numbers.
  */
@@ -427,7 +427,7 @@ export async function callEndGame(
 }
 
 /**
- * Submit a ZK commitment + Groth16 proof to the Moltiply Game contract
+ * Submit a ZK commitment + Groth16 proof to the SuperArcade Game contract
  * for on-chain verification.
  * Fire-and-forget: logs errors but doesn't block game flow.
  *

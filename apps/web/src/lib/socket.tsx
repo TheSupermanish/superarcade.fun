@@ -5,7 +5,7 @@ import { io, type Socket } from "socket.io-client";
 import { useStellarWallet } from "@/hooks/useStellarWallet";
 import { usePlayerBalance } from "@/hooks/usePlayerBalance";
 import { useGameStore } from "@/hooks/useGameStore";
-import { SERVER_EVENTS } from "@moltiply/shared";
+import { SERVER_EVENTS } from "@superarcade/shared";
 // NOTE: usePlayerBalance and useGameStore are accessed via .getState() inside socket
 // handlers to avoid putting function references in the useEffect dependency array.
 
@@ -17,7 +17,7 @@ function getOrCreateClientId(): string {
   // This prevents the ghost cleanup from treating two tabs with different
   // dev wallets as the same user switching wallets (which causes the room
   // slot to be transferred back and forth between them).
-  const key = "moltiply-client-id";
+  const key = "superarcade-client-id";
   let id = sessionStorage.getItem(key);
   if (!id) {
     id = `player-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;

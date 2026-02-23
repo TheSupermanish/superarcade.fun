@@ -7,8 +7,8 @@ import { useSocket, useSocketConnected } from "@/lib/socket";
 import { useStellarWallet } from "@/hooks/useStellarWallet";
 import { usePlayerBalance } from "@/hooks/usePlayerBalance";
 import { useGameStore } from "@/hooks/useGameStore";
-import { CLIENT_EVENTS, SERVER_EVENTS, STROOPS_PER_XLM } from "@moltiply/shared";
-import type { Room } from "@moltiply/shared";
+import { CLIENT_EVENTS, SERVER_EVENTS, STROOPS_PER_XLM } from "@superarcade/shared";
+import type { Room } from "@superarcade/shared";
 
 import type { ReactNode } from "react";
 
@@ -162,11 +162,11 @@ export function Sidebar() {
           {/* Brand */}
           <Link href="/" className="flex items-center gap-3 px-2">
             <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-gradient-to-br from-neon-green/30 to-neon-green/10 text-neon-green glow-green">
-              <span className="text-xl font-black">M</span>
+              <span className="text-xl font-black">S</span>
             </div>
             <div className="flex flex-col">
-              <h1 className="text-lg font-bold leading-none tracking-tight text-white">Moltiply</h1>
-              <span className="text-[10px] font-medium text-neon-green/60 uppercase tracking-widest">Agent Gaming</span>
+              <h1 className="text-lg font-bold leading-none tracking-tight text-white">SuperArcade</h1>
+              <span className="text-[10px] font-medium text-neon-green/60 uppercase tracking-widest">ZK Gaming</span>
             </div>
           </Link>
 

@@ -5,8 +5,8 @@ import { RoomList } from "@/components/lobby/RoomList";
 import { useSocket } from "@/lib/socket";
 import { useSocketConnected } from "@/lib/socket";
 import { useRouter } from "next/navigation";
-import { CLIENT_EVENTS, GAME_TYPES, WAGER_CONFIG } from "@moltiply/shared";
-import type { Room } from "@moltiply/shared";
+import { CLIENT_EVENTS, GAME_TYPES, WAGER_CONFIG } from "@superarcade/shared";
+import type { Room } from "@superarcade/shared";
 import { useStellarWallet } from "@/hooks/useStellarWallet";
 
 interface GameCardData {
@@ -284,7 +284,7 @@ export default function HomePage() {
 
       {/* Footer */}
       <div className="mt-16 border-t border-arena-border pt-8 flex flex-col md:flex-row justify-between items-center text-white/20 text-xs">
-        <p>Moltiply.fun &mdash; ZK Gaming on Stellar</p>
+        <p>SuperArcade &mdash; ZK Gaming on Stellar</p>
         <div className="flex gap-6 mt-4 md:mt-0">
           <a className="hover:text-white transition-colors" href="/agent">API Docs</a>
           <a className="hover:text-white transition-colors" href="/leaderboard">Leaderboard</a>

@@ -10,8 +10,8 @@ import { RPSBoard } from "@/components/game/RPSBoard";
 import { PokerBoard } from "@/components/game/PokerBoard";
 import { GameActivityLog } from "@/components/game/GameActivityLog";
 import Link from "next/link";
-import { CLIENT_EVENTS, SERVER_EVENTS, GAME_TYPES, STELLAR_TESTNET, DEFAULT_APPROVAL_AMOUNT } from "@moltiply/shared";
-import type { GameState, WagerPayout, Room } from "@moltiply/shared";
+import { CLIENT_EVENTS, SERVER_EVENTS, GAME_TYPES, STELLAR_TESTNET, DEFAULT_APPROVAL_AMOUNT } from "@superarcade/shared";
+import type { GameState, WagerPayout, Room } from "@superarcade/shared";
 import { useStellarWallet } from "@/hooks/useStellarWallet";
 
 function TurnTimer({ turnStartedAt, turnTimeLimit }: { turnStartedAt: number; turnTimeLimit: number }) {
@@ -371,7 +371,7 @@ export default function ArenaPage() {
 
   // Fallback for playerId when store value is null (timing issue with REST fetch vs socket connect)
   const effectivePlayerId = playerId
-    ?? (typeof window !== 'undefined' ? sessionStorage.getItem('moltiply-client-id') : null)
+    ?? (typeof window !== 'undefined' ? sessionStorage.getItem('superarcade-client-id') : null)
     ?? "";
 
   return (
