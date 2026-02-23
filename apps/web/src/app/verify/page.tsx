@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { STELLAR_TESTNET, GAME_TYPES } from "@superarcade/shared";
 import { useStellarWallet } from "@/hooks/useStellarWallet";
@@ -181,6 +181,14 @@ function GameRow({ game, onClick }: { game: GameSummary; onClick: () => void }) 
 }
 
 export default function VerifyPage() {
+  return (
+    <Suspense fallback={<div className="max-w-3xl mx-auto px-6 py-8 text-white/30">Loading...</div>}>
+      <VerifyContent />
+    </Suspense>
+  );
+}
+
+function VerifyContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const { address } = useStellarWallet();
