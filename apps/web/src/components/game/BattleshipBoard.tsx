@@ -3,13 +3,13 @@
 import { useState, useCallback, useRef } from "react";
 import { useSocket } from "@/lib/socket";
 import { useGameStore } from "@/hooks/useGameStore";
-import { CLIENT_EVENTS, BATTLESHIP_CONFIG, STELLAR_TESTNET } from "@moltiply/shared";
+import { CLIENT_EVENTS, BATTLESHIP_CONFIG, STELLAR_TESTNET } from "@superarcade/shared";
 import type {
   BattleshipState,
   BattleshipSetupMove,
   BattleshipShotMove,
   CellState,
-} from "@moltiply/shared";
+} from "@superarcade/shared";
 
 const { boardSize, ships: SHIP_DEFS, totalCells } = BATTLESHIP_CONFIG;
 

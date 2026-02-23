@@ -1,8 +1,8 @@
 "use client";
 
 import { useRef, useEffect } from "react";
-import { GAME_TYPES, STELLAR_TESTNET, BATTLESHIP_CONFIG } from "@moltiply/shared";
-import type { GameState, RPSState, RPSChoice, BattleshipState, PokerState, PokerBetAction } from "@moltiply/shared";
+import { GAME_TYPES, STELLAR_TESTNET, BATTLESHIP_CONFIG } from "@superarcade/shared";
+import type { GameState, RPSState, RPSChoice, BattleshipState, PokerState, PokerBetAction } from "@superarcade/shared";
 
 const RPS_EMOJI: Record<RPSChoice, string> = {
   0: "\u{1FAA8}",

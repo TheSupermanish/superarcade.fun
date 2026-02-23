@@ -12,8 +12,8 @@ import type {
   PokerSeedCommitMove,
   PokerSeedRevealMove,
   PokerBetAction,
-} from '@moltiply/shared';
-import { GAME_TYPES, POKER_CONFIG } from '@moltiply/shared';
+} from '@superarcade/shared';
+import { GAME_TYPES, POKER_CONFIG } from '@superarcade/shared';
 import { BaseEngine } from './BaseEngine';
 
 // poseidon hash check – lazy-loaded

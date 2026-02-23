@@ -8,8 +8,8 @@ import type {
   RPSRevealMove,
   RPSChoice,
   RPSRoundResult,
-} from '@moltiply/shared';
-import { GAME_TYPES, RPS_CONFIG } from '@moltiply/shared';
+} from '@superarcade/shared';
+import { GAME_TYPES, RPS_CONFIG } from '@superarcade/shared';
 import { BaseEngine } from './BaseEngine';
 
 // poseidon hash check – lazy-loaded

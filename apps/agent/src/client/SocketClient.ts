@@ -1,6 +1,6 @@
 import { io, type Socket } from 'socket.io-client';
-import { CLIENT_EVENTS, SERVER_EVENTS } from '@moltiply/shared';
-import type { GameState } from '@moltiply/shared';
+import { CLIENT_EVENTS, SERVER_EVENTS } from '@superarcade/shared';
+import type { GameState } from '@superarcade/shared';
 
 type GameStateHandler = (state: GameState) => void;
 type GameEndHandler = (data: { winner: string | null; gameState: GameState }) => void;

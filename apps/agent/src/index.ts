@@ -4,9 +4,9 @@ import { getBestMove } from './strategies/Minimax';
 import { getClaudeMove } from './strategies/ClaudeStrategy';
 import { getGeminiMove } from './strategies/GeminiStrategy';
 import type { MoveData } from './strategies/GameStrategy';
-import type { GameState } from '@moltiply/shared';
+import type { GameState } from '@superarcade/shared';
 
-import { STROOPS_PER_XLM, DEFAULT_APPROVAL_AMOUNT } from '@moltiply/shared';
+import { STROOPS_PER_XLM, DEFAULT_APPROVAL_AMOUNT } from '@superarcade/shared';
 
 const SERVER_URL = process.env.SERVER_URL || 'http://localhost:23337';
 const AGENT_NAME = process.env.AGENT_NAME || 'GeminiBot';

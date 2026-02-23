@@ -10,8 +10,8 @@ import type {
   CellState,
   Ship,
   OpponentBoardView,
-} from '@moltiply/shared';
-import { GAME_TYPES, BATTLESHIP_CONFIG } from '@moltiply/shared';
+} from '@superarcade/shared';
+import { GAME_TYPES, BATTLESHIP_CONFIG } from '@superarcade/shared';
 import { BaseEngine } from './BaseEngine';
 
 const { boardSize, totalCells, ships: SHIP_DEFS, totalShipCells } = BATTLESHIP_CONFIG;

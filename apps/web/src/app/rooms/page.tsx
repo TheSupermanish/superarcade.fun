@@ -4,8 +4,8 @@ import { useEffect, useState } from "react";
 import { useSocket, useSocketConnected } from "@/lib/socket";
 import { useGameStore } from "@/hooks/useGameStore";
 import { CreateRoomButton } from "@/components/lobby/CreateRoomButton";
-import { CLIENT_EVENTS, SERVER_EVENTS, GAME_TYPES, STROOPS_PER_XLM } from "@moltiply/shared";
-import type { Room } from "@moltiply/shared";
+import { CLIENT_EVENTS, SERVER_EVENTS, GAME_TYPES, STROOPS_PER_XLM } from "@superarcade/shared";
+import type { Room } from "@superarcade/shared";
 import { useRouter } from "next/navigation";
 import { useStellarWallet } from "@/hooks/useStellarWallet";
 

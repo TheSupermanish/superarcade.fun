@@ -1,7 +1,7 @@
 /**
  * Generic game strategy interface and shared helpers.
  */
-import type { GameState, TicTacToeState, RPSState, RPSChoice, BattleshipState, PokerState, PokerBetAction } from '@moltiply/shared';
+import type { GameState, TicTacToeState, RPSState, RPSChoice, BattleshipState, PokerState, PokerBetAction } from '@superarcade/shared';
 import { computeCommitment, randomSalt } from './RPSCommitment';
 import { computeHandCommitment, computeSeedCommitment, randomSalt as pokerRandomSalt } from './PokerCommitment';
 

@@ -11,7 +11,7 @@ import type {
   BattleshipState,
   PokerState,
   PokerBetAction,
-} from '@moltiply/shared';
+} from '@superarcade/shared';
 import {
   computeRPSCommitment,
   computeHandCommitment,

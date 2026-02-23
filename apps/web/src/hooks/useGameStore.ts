@@ -1,7 +1,7 @@
 "use client";
 
 import { create } from "zustand";
-import type { GameState, Room, WagerPayout } from "@moltiply/shared";
+import type { GameState, Room, WagerPayout } from "@superarcade/shared";
 
 interface GameStore {
   // Lobby state

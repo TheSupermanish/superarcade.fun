@@ -8,7 +8,7 @@
  */
 import type { GameManager } from '../game/GameManager';
 import type { BalanceService } from '../services/BalanceService';
-import type { Player, Room } from '@moltiply/shared';
+import type { Player, Room } from '@superarcade/shared';
 import { pickBotWallet } from '../services/DevWalletService';
 import { shouldBotAct, generateMove, getThinkDelay, cleanupRoom } from './strategies';
 

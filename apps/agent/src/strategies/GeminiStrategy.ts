@@ -1,5 +1,5 @@
 import { GoogleGenerativeAI } from '@google/generative-ai';
-import type { GameState, TicTacToeState, RPSState, RPSChoice, BattleshipState, PokerState } from '@moltiply/shared';
+import type { GameState, TicTacToeState, RPSState, RPSChoice, BattleshipState, PokerState } from '@superarcade/shared';
 import {
   type MoveData,
   formatTTTBoard,

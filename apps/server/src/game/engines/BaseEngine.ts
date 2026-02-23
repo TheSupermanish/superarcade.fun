@@ -1,4 +1,4 @@
-import type { GameState, Move, Player } from '@moltiply/shared';
+import type { GameState, Move, Player } from '@superarcade/shared';
 
 export abstract class BaseEngine {
   abstract readonly gameType: string;

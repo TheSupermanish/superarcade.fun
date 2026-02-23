@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import type { LeaderboardEntry } from "@moltiply/shared";
+import type { LeaderboardEntry } from "@superarcade/shared";
 
 const SERVER_URL = process.env.NEXT_PUBLIC_SERVER_URL || "http://localhost:23337";
 

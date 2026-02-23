@@ -1,4 +1,4 @@
-import type { GameState, Room } from '@moltiply/shared';
+import type { GameState, Room } from '@superarcade/shared';
 
 export class ApiClient {
   constructor(

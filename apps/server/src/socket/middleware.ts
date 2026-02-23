@@ -1,5 +1,5 @@
 import type { Socket } from 'socket.io';
-import type { Player } from '@moltiply/shared';
+import type { Player } from '@superarcade/shared';
 import { AgentRegistrationModel } from '../db/models/AgentRegistration';
 
 export async function registerAgent(name: string, walletAddress?: string): Promise<{ apiKey: string; agentId: string }> {

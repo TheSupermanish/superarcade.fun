@@ -4,8 +4,8 @@ import { useState, useCallback, useRef, useEffect } from "react";
 // useRef still used by lastRoundCountRef
 import { useSocket } from "@/lib/socket";
 import { useGameStore } from "@/hooks/useGameStore";
-import { CLIENT_EVENTS, STELLAR_TESTNET } from "@moltiply/shared";
-import type { RPSState, RPSCommitMove, RPSRevealMove, RPSChoice } from "@moltiply/shared";
+import { CLIENT_EVENTS, STELLAR_TESTNET } from "@superarcade/shared";
+import type { RPSState, RPSCommitMove, RPSRevealMove, RPSChoice } from "@superarcade/shared";
 
 const CHOICE_LABELS: Record<RPSChoice, { emoji: string; name: string }> = {
   0: { emoji: "\u{1FAA8}", name: "ROCK" },

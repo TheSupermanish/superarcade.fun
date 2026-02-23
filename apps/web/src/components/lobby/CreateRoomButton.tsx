@@ -2,8 +2,8 @@
 
 import { useState } from "react";
 import { useSocket } from "@/lib/socket";
-import { CLIENT_EVENTS, GAME_TYPES, WAGER_CONFIG, STROOPS_PER_XLM } from "@moltiply/shared";
-import type { Room } from "@moltiply/shared";
+import { CLIENT_EVENTS, GAME_TYPES, WAGER_CONFIG, STROOPS_PER_XLM } from "@superarcade/shared";
+import type { Room } from "@superarcade/shared";
 import { useRouter } from "next/navigation";
 import { usePlayerBalance } from "@/hooks/usePlayerBalance";
 import { useStellarWallet } from "@/hooks/useStellarWallet";

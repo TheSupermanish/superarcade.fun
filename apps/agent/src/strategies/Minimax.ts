@@ -1,4 +1,4 @@
-import type { GameState, TicTacToeState, RPSState, BattleshipState, PokerState, PokerBetAction } from '@moltiply/shared';
+import type { GameState, TicTacToeState, RPSState, BattleshipState, PokerState, PokerBetAction } from '@superarcade/shared';
 import type { MoveData } from './GameStrategy';
 import { getRPSMove, getBattleshipSetup, getBattleshipShot, getPokerMove } from './GameStrategy';
 

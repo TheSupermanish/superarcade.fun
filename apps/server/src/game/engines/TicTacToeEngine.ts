@@ -1,6 +1,6 @@
 import { nanoid } from 'nanoid';
-import type { GameState, Move, Player, TicTacToeState, TicTacToeMove } from '@moltiply/shared';
-import { GAME_TYPES } from '@moltiply/shared';
+import type { GameState, Move, Player, TicTacToeState, TicTacToeMove } from '@superarcade/shared';
+import { GAME_TYPES } from '@superarcade/shared';
 import { BaseEngine } from './BaseEngine';
 
 const WIN_LINES = [

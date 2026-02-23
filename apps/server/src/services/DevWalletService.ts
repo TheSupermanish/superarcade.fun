@@ -1,6 +1,6 @@
 import { Keypair } from '@stellar/stellar-sdk';
 import { checkAllowance, approveDevWallet } from '../blockchain/stellar';
-import { DEFAULT_APPROVAL_AMOUNT } from '@moltiply/shared';
+import { DEFAULT_APPROVAL_AMOUNT } from '@superarcade/shared';
 
 // Maps public address → secret key for server-held dev wallets
 const devWalletMap = new Map<string, string>();

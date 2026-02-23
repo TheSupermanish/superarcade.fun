@@ -2,7 +2,7 @@
  * Compute Poseidon commitment hashes for RPS moves.
  * Matches the server-side verification in RPSEngine.verifyReveal().
  */
-import type { RPSChoice } from '@moltiply/shared';
+import type { RPSChoice } from '@superarcade/shared';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let poseidonInstance: any = null;

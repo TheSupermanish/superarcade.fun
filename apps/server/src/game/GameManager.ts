@@ -1,13 +1,13 @@
 import { nanoid } from 'nanoid';
 import type { Server as SocketIOServer } from 'socket.io';
-import type { GameState, Move, Player, Room, LeaderboardEntry } from '@moltiply/shared';
-import { SERVER_EVENTS } from '@moltiply/shared';
+import type { GameState, Move, Player, Room, LeaderboardEntry } from '@superarcade/shared';
+import { SERVER_EVENTS } from '@superarcade/shared';
 import { getEngine } from './engines';
 import type { BaseEngine } from './engines/BaseEngine';
 import { RPSEngine } from './engines/RPSEngine';
 import { PokerEngine } from './engines/PokerEngine';
 import { callStartGame, callEndGame, callEmergencyRefund, callSubmitCommitment, queryXlmBalance, checkAllowance, type StellarCallResult, type GameOutcome } from '../blockchain/stellar';
-import { STROOPS_PER_XLM, WAGER_CONFIG } from '@moltiply/shared';
+import { STROOPS_PER_XLM, WAGER_CONFIG } from '@superarcade/shared';
 import type { BalanceService } from '../services/BalanceService';
 import { GameResultModel } from '../db/models/GameResult';
 import { PlayerProfileModel } from '../db/models/PlayerProfile';

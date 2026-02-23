@@ -2,8 +2,8 @@
 
 import { useSocket } from "@/lib/socket";
 import { useGameStore } from "@/hooks/useGameStore";
-import { CLIENT_EVENTS } from "@moltiply/shared";
-import type { TicTacToeState } from "@moltiply/shared";
+import { CLIENT_EVENTS } from "@superarcade/shared";
+import type { TicTacToeState } from "@superarcade/shared";
 
 const WIN_LINES = [
   [0, 1, 2], [3, 4, 5], [6, 7, 8],

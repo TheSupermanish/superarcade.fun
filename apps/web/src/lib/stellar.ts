@@ -2,7 +2,7 @@
 import { FreighterModule } from '@creit-tech/stellar-wallets-kit/modules/freighter';
 import { TransactionBuilder } from '@stellar/stellar-sdk';
 import { Server } from '@stellar/stellar-sdk/rpc';
-import { STELLAR_TESTNET, STROOPS_PER_XLM } from '@moltiply/shared';
+import { STELLAR_TESTNET, STROOPS_PER_XLM } from '@superarcade/shared';
 
 const freighter = new FreighterModule();
 

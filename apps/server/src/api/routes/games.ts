@@ -2,7 +2,7 @@ import { Router } from 'express';
 import type { GameManager } from '../../game/GameManager';
 import { validateApiKey } from '../../socket/middleware';
 import { getEngine } from '../../game/engines';
-import type { Player } from '@moltiply/shared';
+import type { Player } from '@superarcade/shared';
 import { buildApprovalTx, checkAllowance, buildAgentApprovalTx } from '../../blockchain/stellar';
 import { GameResultModel } from '../../db/models/GameResult';
 

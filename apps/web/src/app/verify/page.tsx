@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { STELLAR_TESTNET, GAME_TYPES } from "@moltiply/shared";
+import { STELLAR_TESTNET, GAME_TYPES } from "@superarcade/shared";
 import { useStellarWallet } from "@/hooks/useStellarWallet";
 
 interface ZkProof {

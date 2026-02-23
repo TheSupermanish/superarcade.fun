@@ -1,6 +1,6 @@
 import type { Server as SocketIOServer, Socket } from 'socket.io';
-import { CLIENT_EVENTS, SERVER_EVENTS } from '@moltiply/shared';
-import type { Player } from '@moltiply/shared';
+import { CLIENT_EVENTS, SERVER_EVENTS } from '@superarcade/shared';
+import type { Player } from '@superarcade/shared';
 import type { GameManager } from '../game/GameManager';
 import type { BalanceService } from '../services/BalanceService';
 import { queryXlmBalance } from '../blockchain/stellar';

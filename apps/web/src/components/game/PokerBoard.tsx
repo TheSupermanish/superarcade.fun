@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from "react";
 import { useSocket } from "@/lib/socket";
 import { useGameStore } from "@/hooks/useGameStore";
-import { CLIENT_EVENTS, STELLAR_TESTNET } from "@moltiply/shared";
+import { CLIENT_EVENTS, STELLAR_TESTNET } from "@superarcade/shared";
 import type {
   PokerState,
   PokerCommitMove,
@@ -12,7 +12,7 @@ import type {
   PokerSeedCommitMove,
   PokerSeedRevealMove,
   PokerBetAction,
-} from "@moltiply/shared";
+} from "@superarcade/shared";
 
 // ─── Persistence ─────────────────────────────────────────────
 
