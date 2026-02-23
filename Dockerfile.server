@@ -1,0 +1,22 @@
+FROM node:20-slim
+
+RUN corepack enable && corepack prepare pnpm@latest --activate
+
+WORKDIR /app
+
+# Copy workspace config files
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json turbo.json ./
+
+# Copy only the packages needed for the server
+COPY packages/shared/ packages/shared/
+COPY apps/server/ apps/server/
+
+# Install dependencies for server and its workspace deps
+RUN pnpm install --frozen-lockfile --filter @superarcade/server...
+
+# Build shared package first, then server
+RUN pnpm --filter @superarcade/shared build && pnpm --filter @superarcade/server build
+
+EXPOSE 23337
+
+CMD ["node", "apps/server/dist/index.js"]

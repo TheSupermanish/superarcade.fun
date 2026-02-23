@@ -1,0 +1,12 @@
+node_modules
+.next
+dist
+.git
+.claude
+*.md
+docs/
+packages/contracts/target
+packages/zk/build
+.env
+.env.*
+!.env.example

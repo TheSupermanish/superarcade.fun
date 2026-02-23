@@ -1,0 +1,27 @@
+FROM node:20-slim
+
+RUN corepack enable && corepack prepare pnpm@latest --activate
+
+WORKDIR /app
+
+# Copy workspace config files
+COPY pnpm-lock.yaml pnpm-workspace.yaml package.json tsconfig.base.json turbo.json ./
+
+# Copy only the packages needed for the web app
+COPY packages/shared/ packages/shared/
+COPY apps/web/ apps/web/
+
+# Install dependencies for web and its workspace deps
+RUN pnpm install --frozen-lockfile --filter @superarcade/web...
+
+# Build shared package first, then web
+ARG NEXT_PUBLIC_SERVER_URL=https://superarcade.fun
+ENV NEXT_PUBLIC_SERVER_URL=$NEXT_PUBLIC_SERVER_URL
+
+RUN pnpm --filter @superarcade/shared build && pnpm --filter @superarcade/web build
+
+EXPOSE 2337
+
+ENV PORT=2337
+
+CMD ["pnpm", "--filter", "@superarcade/web", "start"]
